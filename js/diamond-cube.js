@@ -16,7 +16,6 @@
     <h2 style="margin-top:14px">Bottom 3 faces</h2>
     <div class="row" id="dBottom">
       <button data-b="streams" class="on">Flocking streams</button>
-      <button data-b="glow">Soft colour glow</button>
       <button data-b="letters">The letters again</button>
       <button data-b="dark">Dark (off)</button>
     </div>
@@ -24,7 +23,6 @@
       aside.insertBefore(box, aside.firstChild);
       const HINT = {
         streams: 'The flocking streams of the sides: groups of dots fly in and leave grey (and later coloured) trails.',
-        glow: 'The same streams, but blurred into soft colour clouds: no small dots, so it reads well on LED screens and is calmer under the letters.',
         letters: 'Each letter is shown twice: on a top face and again on the bottom face on the opposite side, so you can read A, @ and W from every direction.',
         dark: 'Only the top 3 faces are screens: the bottom is black. Cheaper (half the LED panels).'
       };
@@ -34,8 +32,6 @@
       // ---------- face sources
       const F = cubes.A.offs[0].width;
       const letterCv = KEYS.map(k => cubes[k].offs[0]), sideCv = KEYS.map(k => cubes[k].offs[1]);
-      const GL = 360;   // soft colour glow: the side drawn small and blurred
-      const glowCv = KEYS.map(() => { const c = document.createElement('canvas'); c.width = c.height = GL; return c; });
       const darkCv = (() => { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.fillStyle = '#050506'; x.fillRect(0, 0, 8, 8); return c; })();
       // dark look: the face drawn with its colours turned around (white -> black) but the colours kept
       const invCv = [...letterCv, ...sideCv].map(() => { const c = document.createElement('canvas'); c.width = c.height = F / 2; return c; });
@@ -71,7 +67,7 @@
       const spillTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
       const spill = new THREE.Mesh(new THREE.PlaneBufferGeometry(3, 3), new THREE.MeshBasicMaterial({ map: spillTex, transparent: true, opacity: 0.12, depthWrite: false })); spill.rotation.x = -Math.PI / 2; spill.position.y = 0.002; scene.add(spill);
 
-      // every face gets its own picture, composed each update: the source turned (letters upright), blurred (glow) or inverted (dark look)
+      // every face gets its own picture, composed each update: the source turned (letters upright) or inverted (dark look)
       const FS = 540;
       const faceCv = Array.from({ length: 6 }, () => { const c = document.createElement('canvas'); c.width = c.height = FS; return c; });
       const faceTex = faceCv.map(c => { const t = mkTex(c); return t; });
@@ -80,7 +76,6 @@
         const ti = TOP.indexOf(f), bi = BOT.indexOf(f);
         if (ti >= 0) return { cv: letterCv[ti], letter: true };
         if (bottom === 'streams') return { cv: sideCv[bi], letter: false };
-        if (bottom === 'glow') return { cv: sideCv[bi], letter: false, glow: true };
         if (bottom === 'letters') return { cv: letterCv[bi], letter: true, turn: UPROT[f] - UPROT[TOP[bi]] };
         return null;
       }
@@ -89,14 +84,9 @@
         x.setTransform(1, 0, 0, 1, 0, 0); x.filter = 'none';
         if (!s) { x.fillStyle = '#050506'; x.fillRect(0, 0, FS, FS); return; }
         x.fillStyle = AWT.BG; x.fillRect(0, 0, FS, FS);
-        let flt = [];
-        if (s.glow) flt.push('blur(26px) saturate(1.8)');
-        x.filter = flt.length ? flt.join(' ') : 'none';
         if (s.letter && s.turn) {
           // the letter again on a bottom face: a quarter turn keeps it upright there (no cropping)
           x.translate(FS / 2, FS / 2); x.rotate(-s.turn); x.drawImage(s.cv, -FS / 2, -FS / 2, FS, FS);
-        } else if (s.glow) {
-          x.drawImage(s.cv, -40, -40, FS + 80, FS + 80);
         } else x.drawImage(s.cv, 0, 0, FS, FS);
         x.setTransform(1, 0, 0, 1, 0, 0); x.filter = 'none';
       }
