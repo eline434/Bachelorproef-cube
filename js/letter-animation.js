@@ -22,10 +22,8 @@
       class Letter {
         static DROP_SPREAD = 1.0;
         static GLIDE = 4.0;
-        static REBUILD_SLOW = 1.0;   // rebuild: how much slower each dot floats in than at the start
         static rbEase(v) { v = clip01(v); return 1 - Math.pow(1 - v, 2.4); }   // gentle: glides in and settles softly into its place   // seconds a flying dot takes to float back in from outside the square
-        static BLAST_SPREAD = 1.0;    // big explosion: the letter is built again slowly (1 = as slow as at the start)   // fall away: how slowly the letter is built again (1 = as slow as at the start)
-        static MOMENT_DUR = { blast: 8.5, drop: 7.5, explode: 10, colourFirst: 12, wave: 4, swirl: 7, melt: 10.5, swap: 9.5, breathe: 6.5 };
+        static MOMENT_DUR = { drop: 7.5, explode: 10, colourFirst: 12, wave: 4, swirl: 7, melt: 10.5, swap: 9.5, breathe: 6.5 };
         constructor(D) {
           Object.assign(this, D);
           this.colours = new Array(this.NR).fill(null);   // null = ink (default)
@@ -57,7 +55,7 @@
             const ox = this.ro[i] * Math.cos(this.k1[i] * w + this.th[i]), oy = this.ro[i] * Math.sin(this.k2[i] * w + this.th[i] * 1.3);
             P[i] = [p[0] + ox * wr, p[1] + oy * wr];
             if (pev && this.tIdx && (u >= A0 || u < REST + DEP)) {   // flying dots must not fly into a letter that is not there yet: they wait at the side until their letter dot is back
-              const j = this.tIdx[i], home = this._backT(j, pev.type) + this.r_fly[j] * (pev.type === 'drop' ? 1 : Letter.REBUILD_SLOW);
+              const j = this.tIdx[i], home = this._backT(j) + this.r_fly[j];
               const arrStart = t - (u >= A0 ? u - A0 : u + 1 - A0) * this.L - pev.t0;   // when its current flight into the letter began
               if (arrStart >= 0 && arrStart <= home) {   // waits outside the square (not crowding the sides): drifts out from its side spot, and back in when its round is over
                 const hm = [this.Hm[i][0] + 1.5 * Math.cos(3 * w + this.th[i]), this.Hm[i][1] + 1.5 * Math.sin(4 * w + this.th[i])], ho = this._hmOut(i);
@@ -69,7 +67,7 @@
             if (pev && this.tIdx && this._part(pev, i, t)) {   // flying dots in the letter go with their letter dot (out to the side / down to the floor) and fly back with it
               O[i] = 1; const j = this.tIdx[i];
               const tl = this._partLand(pev, i);
-              if (t - pev.t0 < tl) { const r = this._dropPos(t - pev.t0, j, this.rpos(t, j), this._b0(pev).P[i], pev.type); P[i] = r[0]; V[i] = r[1]; continue; }
+              if (t - pev.t0 < tl) { const r = this._dropPos(t - pev.t0, j, this.rpos(t, j), this._b0(pev).P[i]); P[i] = r[0]; V[i] = r[1]; continue; }
               // landed with its letter dot: it stays hidden behind it until its own rhythm brings it back to this place (no extra dots flying off to the sides/corners)
               const tw = this._partEnd(pev, i), q = this.rpos(t, j), f = smooth((pev.t0 + tw - t) / 2.0), T = this.T[i];
               P[i] = [T[0] + (q[0] - T[0]) * f, T[1] + (q[1] - T[1]) * f]; V[i] = 1; continue;
@@ -103,12 +101,12 @@
         }
 
         // game option: some letter dots sometimes fly back to the corners and return (the letter gets a bit unclear)
-        // no corner trips or swaps around an explosion / fall away: the letter is built again calmly, like at the start
+        // no corner trips or swaps around a split apart: the letter is built again calmly, like at the start
         _quiet(t, ts, ids) {
           if (!this.events || !this.events.length) return false;
           for (const e of this.events) {
-            if ((e.type !== 'blast' && e.type !== 'drop') || t <= e.t0) continue;
-            let end = 0; for (const i of ids) end = Math.max(end, this._backT(i, e.type) + this.r_fly[i] * (e.type === 'drop' ? 1 : Letter.REBUILD_SLOW) + 4);
+            if (e.type !== 'drop' || t <= e.t0) continue;
+            let end = 0; for (const i of ids) end = Math.max(end, this._backT(i) + this.r_fly[i] + 4);
             if (ts > e.t0 - 26 && ts < e.t0 + end) return true;
           }
           return false;
@@ -117,7 +115,7 @@
           const e = this.excursion && this.excursion[i];
           if (!e) return p;
           const [e0, dur, tx, ty, bend] = e, cyc = Math.floor(t / this.L - e0), s = (t / this.L - e0 - cyc) * this.L / dur;
-          if (s >= 1 || (cyc + e0) * this.L < this.r_land[i] + 2 || this._quiet(t, (cyc + e0) * this.L, [i])) return p;   // only trips that start after the dot has landed (also after an explosion / fall away)
+          if (s >= 1 || (cyc + e0) * this.L < this.r_land[i] + 2 || this._quiet(t, (cyc + e0) * this.L, [i])) return p;   // only trips that start after the dot has landed (also after a split apart)
           const k = s < 0.4 ? launch(s / 0.4) : s < 0.6 ? 1 : 1 - smoother((s - 0.6) / 0.4);
           if (k <= 0) return p;
           const d = [tx - p[0], ty - p[1]], n = [-d[1], d[0]];
@@ -164,41 +162,16 @@
         }
         _h(i, n) { const v = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); }
 
-        // 0. blast (the big explosion): every dot flies out of the square and disappears at the sides,
-        //    the side dots fade away too - the game then starts the build-up again from an empty square
-        // timing of one dot in the big explosion: [delay out, time out, moment it turns back, time back]
-        _bT(i, salt) { const h = n => this._h(i * 3 + salt, n); return [h(20) * 1.0, 1.3 + h(21) * 0.7, 4.0 + h(26) * 1.4, 2.2 + h(27) * 1.0]; }
-        // where a dot flies to: outwards from the letter centre (a bit random), until it is well outside the square
-        _bOut(x, y, i, salt) {
-          this._prep(); const h = n => this._h(i * 3 + salt, n);
-          const a = Math.atan2(y - this._c[1], x - this._c[0]) + (h(22) - 0.5) * 0.8, c = Math.cos(a), sn = Math.sin(a);
-          const m = 60 + 160 * h(23);   // how far beyond the edge it goes
-          const tx = c > 0 ? (1080 + m - x) / c : c < 0 ? (-m - x) / c : 1e9, ty = sn > 0 ? (1080 + m - y) / sn : sn < 0 ? (-m - y) / sn : 1e9;
-          const d = Math.min(tx, ty); return [x + c * d, y + sn * d, (h(24) - 0.5) * 0.4];
-        }
-        // big explosion: a dot starts where it was when the explosion began, shoots out of the square into the space
-        // around it, waits there unseen, and flies back in to its place (live = where it would be now without the explosion)
-        _blastPos(s, i, salt, start, live) {
-          const [d0, du, b0, bu] = this._bT(i, salt), [ox, oy, bend] = this._bOut(start[0], start[1], i, salt);
-          const dx = ox - start[0], dy = oy - start[1];
-          if (s < b0) { const k = launch((s - d0) / du), b = Math.sin(Math.PI * k) * bend; return [start[0] + dx * k - dy * b, start[1] + dy * k + dx * b]; }
-          const k = smoother((s - b0) / bu), b = Math.sin(Math.PI * k) * bend * -0.8;
-          const ex = live[0] - ox, ey = live[1] - oy;   // way back in, along another curve
-          return [ox + ex * k - ey * b, oy + ey * k + ex * b];
-        }
         _lastE(t, types, extra) { if (!this.events) return null; let r = null; for (const e of this.events) if (types.includes(e.type) && t > e.t0 && t - e.t0 < this._dropDur() + extra && (!r || e.t0 > r.t0)) r = e; return r; }
-        blastE(t) { const e = this._lastE(t, ['blast'], 0); return e && e.type === 'blast' ? e : null; }
-        flyE(t) { return this._lastE(t, ['blast', 'drop'], this.L + 5); }   // flying dots need a bit longer (until every one is back in its rhythm)
-        _b0(e) {   // positions of all dots at the moment the explosion started (frozen start points: no dot changes direction mid-flight)
+        flyE(t) { return this._lastE(t, ['drop'], this.L + 5); }   // flying dots need a bit longer (until every one is back in its rhythm)
+        _b0(e) {   // positions of all dots at the moment the split apart started (frozen start points: no dot changes direction mid-flight)
           if (this._bz && this._bz.t0 === e.t0 && this._bz.type === e.type) return this._bz;
           const keep = this.events; this.events = (keep || []).filter(x => x.t0 < e.t0);   // earlier moments still count
           const z = { t0: e.t0, type: e.type, RP: this.rstate(e.t0).RP, P: this.pos(e.t0).P };
           this.events = keep; return (this._bz = z);
         }
-        m_blast() { return null; }   // handled in rstate / pos / piles
 
         clearOf() { return null; }   // (no moment empties the square for good any more)
-        blastOf(t) { const c = this.clearOf(t); return c ? c[0] : null; }
 
         // 0b. fall away: gravity takes over - the dots drop like in the melt (lowest first, a little hop, faster and faster)
         //     but there is no floor: they fall out of the square into the space below, the side dots too
@@ -224,8 +197,8 @@
           });
           return this._so[i];
         }
-        _backT(i, kind) { this._dropDur(); return (kind === 'blast' ? 7.0 : 6.0) + (this.r_land[i] - this.r_fly[i] - this._dmin) * (kind === 'blast' ? Letter.BLAST_SPREAD : Letter.DROP_SPREAD); }   // when letter dot i comes back
-        // does flying dot i take part in this fall/explosion? only if it was resting in the letter when it began, and only until it leaves
+        _backT(i) { this._dropDur(); return 6.0 + (this.r_land[i] - this.r_fly[i] - this._dmin) * Letter.DROP_SPREAD; }   // when letter dot i comes back
+        // does flying dot i take part in this split apart? only if it was resting in the letter when it began, and only until it leaves
         _part(e, i, t) {
           const u0 = mod1(e.t0 / this.L + this.phi[i]);
           let end;   // when it has left the letter again
@@ -234,7 +207,7 @@
           else return false;
           return (t - e.t0) < this._partEnd(e, i);
         }
-        _partLand(e, i) { const j = this.tIdx[i]; return this._backT(j, e.type) + this.r_fly[j] * (e.type === 'drop' ? 1 : Letter.REBUILD_SLOW); }   // back in the letter
+        _partLand(e, i) { const j = this.tIdx[i]; return this._backT(j) + this.r_fly[j]; }   // back in the letter
         _partEnd(e, i) {   // the next moment its own rhythm puts it at rest in the letter again (start of its cycle)
           const tl = e.t0 + this._partLand(e, i), u = mod1(tl / this.L + this.phi[i]);
           return tl - e.t0 + (1 - u) * this.L;
@@ -244,26 +217,19 @@
         _rel(e, i, end) { const oe = this._oe(e, i); return this._stayer(e, i) ? Math.max(end, oe) : Math.max(end, oe + 0.5); }   // when it starts floating back in
         _oe(e, i) {   // time (after the start) when flying dot i, resting in the letter, was gone out of sight
           const j = this.tIdx[i];
-          if (e.type === 'blast') return 0.25 + this._h(j, 20) * 0.9 + 2.0 + this._h(j, 21) * 1.0;
-          if (this._h(j, 40) < 0.12) return this._backT(j, 'drop');   // lay on the floor until its letter dot left
+          if (this._h(j, 40) < 0.12) return this._backT(j);   // lay on the floor until its letter dot left
           const y0 = this._b0(e).P[i][1]; return (1 - y0 / 1080) * 1.6 + this._h(j * 5, 30) * 1.4 + 0.15 + Math.sqrt(2 * Math.max(0, 1130 - y0) / 430);
         }
         m_drop() { return null; }   // handled in rstate / pos
         dropE(t) { return this._lastE(t, ['drop'], 0); }
-        _dropDur() { if (!this._dd) { const st = this.r_land.map((l, i) => l - this.r_fly[i]); this._dmin = Math.min(...st); this._dd = 7.0 + (Math.max(...st) - this._dmin) * Math.max(Letter.DROP_SPREAD, Letter.BLAST_SPREAD) + 12; } return this._dd; }
+        _dropDur() { if (!this._dd) { const st = this.r_land.map((l, i) => l - this.r_fly[i]); this._dmin = Math.min(...st); this._dd = 7.0 + (Math.max(...st) - this._dmin) * Letter.DROP_SPREAD + 12; } return this._dd; }
         // fall away: only the letter falls - the dots drop out of the square (a few stay lying on the bottom edge),
         // then the letter is slowly built again: the dots come in from the sides along their routes, like at the start
-        // big explosion (kind 'blast'): same, but the letter dots are shot out of the square to all sides instead of falling
-        _dropPos(s, i, live, q, kind) {   // q = where the dot was when it began
-          this._dropDur(); const h = n => this._h(i, n), blast = kind === 'blast';
-          const back = this._backT(i, kind), sp = Math.min(s, back);   // back = when this dot flies into the letter again (same order as at the start)
+        _dropPos(s, i, live, q) {   // q = where the dot was when it began
+          this._dropDur();
+          const back = this._backT(i), sp = Math.min(s, back);   // back = when this dot flies into the letter again (same order as at the start)
           let fp;
-          if (blast) {   // a soft pop, then each dot floats out to the spot at the side where its route into the letter starts (the same dots build the letter again)
-            const src = this.r_src[i], dx = src[0] - q[0], dy = src[1] - q[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, bend = (h(24) - 0.5) * 0.4;
-            const pop = sp < 0.9 ? 28 * Math.sin(Math.PI * Math.min(1, sp / 0.45)) * Math.exp(-sp * 2.2) + 18 * smooth(sp / 0.3) : 18;
-            const k = smoother((sp - 0.25 - h(20) * 0.9) / (2.0 + h(21) * 1.0)), b = Math.sin(Math.PI * k) * bend;
-            fp = [q[0] + ux * pop * (1 - k) + dx * k - dy * b, q[1] + uy * pop * (1 - k) + dy * k + dx * b];
-          } else if (this.dropStyle === 'split') {   // totem: the letter unzips from top to bottom - each dot is flung out to the left or right along its own arc
+          if (this.dropStyle === 'split') {   // totem: the letter unzips from top to bottom - each dot is flung out to the left or right along its own arc
             this._prep(); const hh = n => this._h(i * 5, n), cx = this._c[0], [, , y0, y1] = this._bb, dir = q[0] < cx - 4 ? -1 : q[0] > cx + 4 ? 1 : (hh(32) < 0.5 ? -1 : 1);
             const dl = (q[1] - y0) / Math.max(1, y1 - y0) * 1.4 + hh(33) * 0.5, dur = 1.6 + hh(34) * 1.2, k = Math.max(0, Math.min(1, (sp - dl) / dur));
             const e = launch(k);   // flung out fast, then floating out softly
@@ -278,16 +244,11 @@
             fp = [x, y];
           }
           if (s < back) return [fp, 1];
-          if (!blast) {   // fall away: the letter is built again exactly like at the start of the animation (same routes, same rhythm, same groups)
-            const v = (s - back) / this.r_fly[i]; if (v >= 1) return [live, 1];
-            const sv = launch(v), b = bez(this.r_src[i], this.r_c1[i], this.r_c2[i], this.R[i], sv);
-            const k = this.r_sA[i] * this.r_L[i] * Math.sin(Math.PI * sv) * Math.sin(TAU * sv + this.r_sP[i]);
-            return [[b[0] + this.r_n[i][0] * k + (live[0] - this.R[i][0]) * sv, b[1] + this.r_n[i][1] * k + (live[1] - this.R[i][1]) * sv], smooth((s - back) / 0.4)];
-          }
-          const v = (s - back) / (this.r_fly[i] * Letter.REBUILD_SLOW); if (v >= 1) return [live, 1];
-          const sv = launch(v), b = bez(fp, this.r_c1[i], this.r_c2[i], this.R[i], sv);   // then it flies into the letter from where it is, just like at the start
+          // fall away: the letter is built again exactly like at the start of the animation (same routes, same rhythm, same groups)
+          const v = (s - back) / this.r_fly[i]; if (v >= 1) return [live, 1];
+          const sv = launch(v), b = bez(this.r_src[i], this.r_c1[i], this.r_c2[i], this.R[i], sv);
           const k = this.r_sA[i] * this.r_L[i] * Math.sin(Math.PI * sv) * Math.sin(TAU * sv + this.r_sP[i]);
-          return [[b[0] + this.r_n[i][0] * k + (live[0] - this.R[i][0]) * sv, b[1] + this.r_n[i][1] * k + (live[1] - this.R[i][1]) * sv], 1];
+          return [[b[0] + this.r_n[i][0] * k + (live[0] - this.R[i][0]) * sv, b[1] + this.r_n[i][1] * k + (live[1] - this.R[i][1]) * sv], smooth((s - back) / 0.4)];
         }
 
         // 1. explode: every dot bursts outwards, floats a moment, then they fly back one after another
@@ -359,14 +320,13 @@
         // letter dots: in the intro each one flies in from the border
         rstate(t) {
           const NR = this.NR, RP = new Array(NR), vis = new Float64Array(NR), landed = new Float64Array(NR);
-          const be = this.blastE ? this.blastE(t) : null, bz = be ? this._b0(be) : null, de = this.dropE ? this.dropE(t) : null, dz = de && t >= 0 ? this._b0(de) : null;
+          const de = this.dropE ? this.dropE(t) : null, dz = de && t >= 0 ? this._b0(de) : null;
           for (let i = 0; i < NR; i++) {
             let p = this.rpos(t, i);
             if (this.swap) p = this.swapPos(t, i, p);
             if (this.excursion) p = this.excurse(t, i, p);
             let va = 1;
             if (this.events) { const o = this.momentOff(t, i); if (o) { p = [p[0] + o[0], p[1] + o[1]]; va = o[2]; } }
-            if (be && t >= 0) { const r = this._dropPos(t - be.t0, i, p, bz.RP[i], 'blast'); p = r[0]; va = r[1]; }
             if (de && t >= 0) { const r = this._dropPos(t - de.t0, i, p, dz.RP[i]); p = r[0]; va = r[1]; }
             const lT = this.landAt && this.landAt[i] != null ? this.landAt[i] : this.r_land[i];   // (totem sides: a dot can arrive later in the day)
             if (t >= 0 && t >= lT + 1.5) { RP[i] = p; vis[i] = va; landed[i] = va; continue; }
@@ -407,7 +367,7 @@
           const lin = (s1, n) => { const o = []; for (let k = 0; k < n; k++) o.push(s1 * k / (n - 1)); return o; };
 
           // threads of the flying dots
-          const tbe = t >= 0 ? (this.blastE(t) || this.dropE(t)) : null;   // big explosion / fall away: no trails for the letter dots
+          const tbe = t >= 0 ? this.dropE(t) : null;   // split apart: no trails for the letter dots
           const tf = 1;
           if (tf > 0.005) for (let i = 0; i < this.N; i++) {
             const fnow = this.flyCol && this.flyCol[i] ? AWT.col(this.flyCol[i]) : null;   // a flying dot with a sticker colour
@@ -417,7 +377,7 @@
               if (ph === 'N') this._frc[i] = fnow; this._fph[i] = ph;
             }
             const fcol = this._frc[i] || null;   // FIX: the route keeps the colour the dot had when it set off
-            if (!(vv[i] > 0.01) || (!fcol && !gk(i, 1)) || ov[i]) continue;   // no route line for a dot that is not on its route (explosion / fall away)
+            if (!(vv[i] > 0.01) || (!fcol && !gk(i, 1)) || ov[i]) continue;   // no route line for a dot that is not on its route (split apart)
             const GF = fcol ? COLOUR_TRAIL.fade : GF0;
             const ui = U[i], A0 = this.A0[i], RE = this.REST[i], DE = this.DEP[i];
             let which, s1, a;
@@ -434,7 +394,7 @@
             else line(pts, this.tone[i], a * vv[i] * tf);
           }
           // intro: routes of the letter dots flying in
-          const rb = t >= 0 ? (this.blastE(t) || this.dropE(t)) : null;   // rebuild after explosion / fall away: same route lines as at the start
+          const rb = t >= 0 ? this.dropE(t) : null;   // rebuild after a split apart: same route lines as at the start
           if (t < 0 || rb || this.landAt) {
             for (let i = 0; i < this.NR; i++) {
               const lA = this.landAt && this.landAt[i] != null ? this.landAt[i] : this.r_land[i];
@@ -443,8 +403,8 @@
               let ti = t;   // time on the clock of the start animation
               let fl = this.r_fly[i], src = this.r_src[i], ease = launch;
               if (rb) {
-                const bk = this._backT(i, rb.type), se = t - rb.t0; if (se < bk) continue;
-                if (rb.type === 'blast') { fl *= Letter.REBUILD_SLOW; src = this._dropPos(bk - 1e-4, i, this.R[i], this._b0(rb).RP[i], rb.type)[0]; } ti = st + (se - bk);
+                const bk = this._backT(i), se = t - rb.t0; if (se < bk) continue;
+                ti = st + (se - bk);
               }
               const land = st + fl;
               const act = ti >= st && ti < land + fo;
@@ -476,7 +436,7 @@
           const bucket = [[], [], []];   // dots by trail strength (1/3, 2/3, full)
           for (const [k, vis, n] of [[0, vv, this.N], [1, rv, this.NR]]) for (let i = 0; i < n; i++) {
             if (k === 1 && this.lc(i)) continue;
-            if (tbe && (k === 1 ? t - tbe.t0 < this._backT(i, tbe.type) : (this.tIdx && this._part(tbe, i, t)))) continue;   // explosion / fall away: no trails while the letter goes away
+            if (tbe && (k === 1 ? t - tbe.t0 < this._backT(i) : (this.tIdx && this._part(tbe, i, t)))) continue;   // split apart: no trails while the letter goes away
             if (k === 0 ? !gk(i, 1) : (!this.colours[i] && !gk(i, 2))) continue;
             if (!(vis[i] > 0.5)) continue;
             const sf = sfOf(spd(k, i)); if (sf < 0.05) continue;
@@ -496,7 +456,7 @@
           }
           if (this.colourLines) {   // game: the trail of a coloured letter dot is drawn in its colour (only while it moves)
             for (let i = 0; i < this.NR; i++) {
-              const c = this.lc(i); if (!c || !(rv[i] > 0.5) || (tbe && t - tbe.t0 < this._backT(i, tbe.type))) continue;
+              const c = this.lc(i); if (!c || !(rv[i] > 0.5) || (tbe && t - tbe.t0 < this._backT(i))) continue;
               if (!gk(i, 2)) continue;   // like the grey trails: only some of the dots draw one
               const sf = sfOf(spd(1, i)) * this.awayK(t, i, TN * TD); if (sf < 0.05) continue;   // only while the dot travels away from the letter (or back)
               ctx.save(); ctx.strokeStyle = c; ctx.lineCap = 'butt';

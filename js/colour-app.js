@@ -253,7 +253,7 @@
       addEventListener('keydown', e => { if ((e.key === 'r' || e.key === 'R') && e.target === document.body) t0 = performance.now(); });
       document.getElementById('restart').onclick = () => { t0 = performance.now(); };
       // ---- moments: buttons play one now; the automatic one plays every AUTO_EVERY seconds ----
-      const MOMENTS = ['blast', 'drop', 'explode', 'wave', 'swirl', 'melt', 'swap', 'breathe', 'colourFirst'];
+      const MOMENTS = ['drop', 'explode', 'wave', 'swirl', 'melt', 'swap', 'breathe', 'colourFirst'];
       const STAGGER = { A: 0, at: 0.25, W: 0.5 };   // A, @, W start just after each other
       const play = (type, t) => { if (t <= 0) return; for (const k of KEYS) { const Lr = letters[k]; Lr.events = Lr.events.filter(e => t - e.t0 < 14); Lr.events.push({ type, t0: t + STAGGER[k] }); } };
       document.querySelectorAll('[data-moment]').forEach(b => b.onclick = () => play(b.dataset.moment, (performance.now() - t0) / 1000 - L));

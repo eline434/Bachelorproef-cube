@@ -177,22 +177,21 @@
         requestAnimationFrame(frame);
       }
 
-      // ---------- moments: fall away / big explosion, on every face of the totem (letters and sides), A, @, W just after each other ----------
+      // ---------- moment: every 1.5 min the letters split apart, A, @, W just after each other ----------
       const AUTO_EVERY = 90, STAGGER = { A: 0, at: 0.25, W: 0.5 };
       let nextAuto = AUTO_EVERY;
-      function play(type) {
+      function play() {
         const t = letterTime(); if (t <= 0) return;
         for (const k of KEYS) {
           const c = cubes[k];
-          const L = c.letter; L.events = (L.events || []).filter(e => t - e.t0 < 80); L.events.push({ type, t0: t + STAGGER[k] });
+          const L = c.letter; L.events = (L.events || []).filter(e => t - e.t0 < 80); L.events.push({ type: 'drop', t0: t + STAGGER[k] });
         }   // only the letters
         nextAuto = t + AUTO_EVERY;
       }
       function autoMoment() {
         const t = letterTime(); if (t < 0) { nextAuto = AUTO_EVERY; return; }
-        if (t >= nextAuto) { const v = document.getElementById('auto').value; if (v !== 'off') play(v === 'random' ? (Math.random() < 0.5 ? 'drop' : 'blast') : v); else nextAuto = t + AUTO_EVERY; }
+        if (t >= nextAuto) play();
       }
-      document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => play(b.dataset.m));
 
       // ---------- panel ----------
       function ui() {
