@@ -16,11 +16,7 @@
       <div>
         <h2>Visitors</h2>
         <div class="big" id="vcount">0</div>
-        <input type="range" id="vis" min="0" max="3000" step="1" value="0">
-        <div class="row" style="margin-top:8px">
-          <button id="add1">+1 visitor</button><button id="add25">+25</button><button id="play">Play the day</button>
-        </div>
-        <div class="hint" style="margin-top:6px">Play the day: 3,000 visitors in about 3 minutes.</div>
+        <div class="hint" id="db" style="margin-top:6px">Connecting to the database…</div>
       </div>
       <div>
         <h2>Dots</h2>
@@ -29,6 +25,7 @@
       <div class="row"><button id="restart">Start the morning again</button></div>
     </aside>
   </div>
+  <script src="js/supabase.local.js"></script>
   <script src="js/data/A.js"></script>
   <script src="js/data/at.js"></script>
   <script src="js/data/W.js"></script>

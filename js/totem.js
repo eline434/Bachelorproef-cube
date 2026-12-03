@@ -101,12 +101,13 @@
       }
 
       // ---------- visitors: a sticker colours a letter dot first; when the letters are full it travels to a side ----------
-      let visitors = 0, target = 0, playing = false, backMode = 'same';
+      let visitors = 0, target = 0, backMode = 'same';
       function letterFree() { const out = []; for (const k of KEYS) cubes[k].letter.colours.forEach((c, i) => { if (!c) out.push([k, i]); }); return out; }
-      function oneVisitor(animated) {   // one sticker = one of the 3,000 dots gets its colour: the letters first, then the colour travels onto a side
+      const applied = [];   // every sticker colour that came in from the database, in order (to replay after a restart)
+      function oneVisitor(animated, colour) {   // one sticker = one of the 3,000 dots gets its colour: the letters first, then the colour travels onto a side
         if (visitors >= VISITORS) return;
         visitors++;
-        const col = PALETTE[Math.floor(Math.random() * PALETTE.length)], free = letterFree();
+        const col = colour || PALETTE[Math.floor(Math.random() * PALETTE.length)], free = letterFree();
         if (free.length) { const [k, i] = free[Math.floor(Math.random() * free.length)]; cubes[k].letter.setColour(i, col); }
         else {
           const tNow = letterTime(), faces = [];
@@ -131,11 +132,8 @@
           while (have < want && free.length) { arr[free.splice(Math.floor(Math.random() * free.length), 1)[0]] = PALETTE[Math.floor(Math.random() * PALETTE.length)]; have++; }
         }
       }
-      function setVisitors(n) {   // jump (slider): no travelling dots, just the result
-        n = Math.max(0, Math.min(VISITORS, n));
-        if (n < visitors) { reset(); }
-        while (visitors < n) oneVisitor(n - visitors <= 3);
-        target = visitors; ui();
+      function addSticker(colour, animated) {   // a new row in the database: one dot takes the sticker's colour
+        applied.push(colour); oneVisitor(animated, colour); target = visitors; ui();
       }
       function reset() {
         visitors = 0; target = 0;
@@ -150,7 +148,6 @@
         const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
         const tl = (now - t0) / 1000 - L0;   // letters: build-up from zero, then the endless loop (same as the game)
         autoMoment();
-        if (playing) { target = Math.min(VISITORS, target + dt * VISITORS / 180); while (visitors < Math.floor(target)) oneVisitor(true); if (visitors >= VISITORS) { playing = false; ui(); } }
         for (const k of KEYS) {
           const c = cubes[k], ctx = c.ctx;
           const ci = KEYS.indexOf(k), faces = [c.letter, c.sides[0]];   // only the faces the diamond uses
@@ -196,19 +193,13 @@
       // ---------- panel ----------
       function ui() {
         document.getElementById('vcount').textContent = visitors.toLocaleString('en');
-        document.getElementById('vis').value = visitors;
         let lt = 0, lc = 0, st = 0, sc = 0, ft = 0, fc = 0;
         for (const k of KEYS) { const c = cubes[k]; lt += c.letter.NR; lc += c.letter.colours.filter(Boolean).length; const tn = letterTime(); for (const sd of c.sides) { st += sd.NR; sc += sd.colours.filter(Boolean).length; } const Lt = c.letter; ft += Lt.flyCol.length + Lt.statCol.length; fc += Lt.flyCol.filter(Boolean).length + Lt.statCol.filter(Boolean).length; }
         document.getElementById('stat').innerHTML = `<div><span>Letter dots coloured</span><span>${lc} / ${lt}</span></div><div><span>Side dots (6 sides, there from the start)</span><span>${st}</span></div><div><span>Side dots coloured</span><span>${sc}</span></div><div><span>Flying + edge dots of the letters coloured</span><span>${fc} / ${ft}</span></div>`;
-        document.getElementById('play').textContent = playing ? 'Pause' : 'Play the day';
       }
-      document.getElementById('vis').oninput = e => { playing = false; setVisitors(+e.target.value); };
-      document.getElementById('add1').onclick = () => { oneVisitor(true); target = visitors; ui(); };
-      document.getElementById('add25').onclick = () => { for (let n = 0; n < 25; n++) oneVisitor(true); target = visitors; ui(); };
-      document.getElementById('play').onclick = () => { playing = !playing; target = visitors; ui(); };
-      document.getElementById('restart').onclick = () => { playing = false; reset(); t0 = performance.now(); nextAuto = AUTO_EVERY; for (const k of KEYS) cubes[k].letter.events = []; ui(); };
+      document.getElementById('restart').onclick = () => { reset(); for (const c of applied) oneVisitor(false, c); target = visitors; t0 = performance.now(); nextAuto = AUTO_EVERY; for (const k of KEYS) cubes[k].letter.events = []; ui(); };   // build-up again, the colours from the database stay
       setInterval(ui, 500);
-      window.AW_TOTEM = { cubes, setVisitors, oneVisitor };
+      window.AW_TOTEM = { cubes, addSticker };
       ui(); requestAnimationFrame(frame);
     })();
   
