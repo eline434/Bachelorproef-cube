@@ -19,12 +19,12 @@
       function sprite(key) {
         if (cache.has(key)) return cache.get(key);
         const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
-        x.fillStyle = FLAT[key] || FLAT.d1; x.beginPath(); x.arc(S / 2, S / 2, D / 2, 0, Math.PI * 2); x.fill();
+        x.fillStyle = FLAT[key] || (/^#[0-9A-F]{6}$/.test(key) ? key : FLAT.d1); x.beginPath(); x.arc(S / 2, S / 2, D / 2, 0, Math.PI * 2); x.fill();
         cache.set(key, c); return c;
       }
       function keyOf(c) {
         if (typeof c === 'number') return c < 0.2 ? 'd0' : c < 0.4 ? 'd1' : c < 0.6 ? 'd2' : 'd3';
-        c = col(c); if (ORB[c]) return c; return TONE[c] || 'd1';
+        c = col(c); if (ORB[c]) return c; if (TONE[c]) return TONE[c]; return typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c) ? c : 'd1';
       }
       function dot(ctx, x, y, r, c) { if (!(r > 0.2)) return; const sp = sprite(keyOf(c)), w = r * 2 * S / D; ctx.drawImage(sp, x - w / 2, y - w / 2, w, w); }
       return { BG, PALETTE, col, dot, keyOf, line: a => `rgba(235,235,245,${0.32 * a})` };

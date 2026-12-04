@@ -4,7 +4,7 @@
       const PALETTE = AWT.PALETTE;
       const GREYS = ['#141417', '#141417', '#555558', '#7d7d80', '#a6a6a9'];
       const VISITORS = 3000, TOTAL = 3000;   // the whole totem has 3,000 dots from the start: one for every sticker   // dots per side face: about 70 in the morning, about 410 at the end of the day
-      const rnd = (a, b) => a + Math.random() * (b - a), isCol = c => PALETTE.includes(c);
+      const rnd = (a, b) => a + Math.random() * (b - a), isCol = c => typeof c === 'string' && c[0] === '#' && !GREYS.includes(c);   // a sticker colour (any colour from the database), not a grey
       const smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
 
       // ---------- a side face: flocking streams - groups of dots fly in from the edges along curved routes, clash in the middle and fly out again ----------
@@ -129,7 +129,7 @@
         for (const k of KEYS) for (const L of [cubes[k].letter, ...cubes[k].sides]) for (const arr of [L.flyCol, L.statCol]) {
           let have = arr.filter(Boolean).length; const want = Math.round(frac * arr.length);
           if (have >= want) continue; const free = []; arr.forEach((c, j) => { if (!c) free.push(j); });
-          while (have < want && free.length) { arr[free.splice(Math.floor(Math.random() * free.length), 1)[0]] = PALETTE[Math.floor(Math.random() * PALETTE.length)]; have++; }
+          while (have < want && free.length) { const pick = applied.length ? applied : PALETTE; arr[free.splice(Math.floor(Math.random() * free.length), 1)[0]] = pick[Math.floor(Math.random() * pick.length)]; have++; }   // the same mix of colours as the real stickers
         }
       }
       function addSticker(colour, animated) {   // a new row in the database: one dot takes the sticker's colour

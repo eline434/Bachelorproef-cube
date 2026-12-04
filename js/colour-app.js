@@ -165,19 +165,28 @@
       // ---- database: every new row in the Supabase table 'dots' colours one dot with the colour of that sticker ----
       // columns: id, created_at, session_id, sticker_id, color, x, y. On opening the page all rows so far are applied at once,
       // after that the table is checked every POLL seconds and each new row arrives as a travelling, animated dot.
+      // The exact colour comes from the colours table (columns: id, color, hex, category, count): 'purple' -> '#7A5CFF'.
       const POLL = 2;
       function startDatabase() {
         const totem = window.AW_TOTEM, status = document.getElementById('db');
         if (!totem) return;   // (page without the totem)
         if (typeof SUPABASE === 'undefined') { if (status) status.textContent = 'No Supabase settings (js/supabase.local.js).'; return; }
-        const cfg = SUPABASE, DB_TABLE = cfg.table || 'dots', headers = { apikey: cfg.anonKey, Authorization: 'Bearer ' + cfg.anonKey };
-        // the sticker colour names in the database -> the app colours (add a line here when a new sticker colour comes in)
-        const NAMES = { blue: '#7A5CFF', pink: '#FF6FB5', yellow: '#D6F57A' };
-        const toColour = c => {   // 'blue' -> '#7A5CFF'; a hex code like '#7a5cff' or '7A5CFF' also works
-          c = String(c || '').trim(); if (NAMES[c.toLowerCase()]) return NAMES[c.toLowerCase()];
-          if (/^[0-9a-f]{6}$/i.test(c)) c = '#' + c;
-          c = AWT.col(c.toUpperCase()); if (!PALETTE.includes(c)) console.warn('Sticker colour not in the palette:', c);
-          return c;
+        const cfg = SUPABASE, DB_TABLE = cfg.table || 'dots', COLOUR_TABLE = cfg.colourTable || 'colors', headers = { apikey: cfg.anonKey, Authorization: 'Bearer ' + cfg.anonKey };
+        // colour name -> hex. These are the colours table as it is now (backup if that table can't be read); the table itself overrides them
+        const HEX = { purple: '#7A5CFF', pink: '#FF6FB5', yellowgreen: '#D6F57A', teal: '#AEEDE2', orange: '#FFB36B' };
+        const cleanHex = h => { h = String(h || '').trim().toUpperCase(); if (/^[0-9A-F]{6}$/.test(h)) h = '#' + h; return /^#[0-9A-F]{6}$/.test(h) ? h : null; };
+        async function loadColours() {
+          try {
+            const res = await fetch(`${cfg.url}/rest/v1/${COLOUR_TABLE}?select=color,hex`, { headers });
+            if (!res.ok) throw new Error(res.status + ' ' + (await res.text()));
+            for (const r of await res.json()) { const h = cleanHex(r.hex); if (r.color && h) HEX[String(r.color).trim().toLowerCase()] = h; }
+          } catch (err) { console.warn('Supabase colours table "' + COLOUR_TABLE + '":', err); }
+        }
+        const toColour = c => {   // 'purple' -> '#7A5CFF' (from the colours table); a hex code in the dot row also works
+          c = String(c || '').trim();
+          const h = HEX[c.toLowerCase()] || cleanHex(c);
+          if (!h) console.warn('Unknown sticker colour (not in the colours table):', c);
+          return h || '#555558';   // unknown: stays grey
         };
         let lastId = -1, first = true, busy = false;
         async function fetchNew() {
@@ -186,6 +195,7 @@
             const res = await fetch(`${cfg.url}/rest/v1/${DB_TABLE}?select=id,color&id=gt.${lastId}&order=id.asc&limit=1000`, { headers });
             if (!res.ok) throw new Error(res.status + ' ' + (await res.text()));
             const rows = await res.json();
+            if (rows.some(r => r.color && !HEX[String(r.color).trim().toLowerCase()] && !cleanHex(r.color))) await loadColours();   // a new colour was added to the colours table
             for (const r of rows) { lastId = Math.max(lastId, r.id); if (r.color) totem.addSticker(toColour(r.color), !first); }
             if (rows.length === 1000) { busy = false; return fetchNew(); }   // more waiting: keep reading
             first = false;
@@ -193,7 +203,7 @@
           } catch (err) { console.warn('Supabase:', err); if (status) status.textContent = 'No connection to the database, trying again…'; }
           busy = false;
         }
-        fetchNew(); setInterval(fetchNew, POLL * 1000);
+        loadColours().then(() => { fetchNew(); setInterval(fetchNew, POLL * 1000); });
       }
       addEventListener('load', startDatabase);   // totem.js is loaded after this file
 
