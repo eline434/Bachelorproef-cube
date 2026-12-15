@@ -10,7 +10,7 @@
       const box = document.createElement('div');
       box.innerHTML = `
     <h1 style="margin-bottom:6px">A@W diamond cube</h1>
-    <div class="hint" style="margin-bottom:12px">One LED cube standing on its corner. The 3 top faces show the letters A, @ and W, the 3 bottom faces show the side animation. Drag to walk around it, scroll to zoom, double-click to let it spin again.</div>
+    <div class="hint" style="margin-bottom:12px">One LED cube standing on its corner. The 3 top faces show the letters A, @ and W, the 3 bottom faces show the side animation. Drag to walk around it, scroll to zoom, double-click to let it spin again. In the unfolded faces, click a face to open it in its own window (for a real cube).</div>
     <h2>View</h2>
     <div class="row" id="dView"><button data-v="cube" class="on">Diamond cube</button><button data-v="flat">Unfolded faces</button></div>
     <h2 style="margin-top:14px">Bottom 3 faces</h2>
@@ -107,12 +107,50 @@
       cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.45, Math.min(2.2, zoom * (1 + e.deltaY * 0.001))); }, { passive: false });
       cv.addEventListener('dblclick', () => { autoSpin = true; });
 
+      // ---------- face windows: click an unfolded face -> it opens in its own window, to show it on a real LED panel ----------
+      // Every window shows one face at full size (1080 × 1080), the same picture as in the unfolded view.
+      // In the window: F or a click = fullscreen, R = turn the picture a quarter (to match how the panel hangs).
+      // The pictures are drawn by this page: keep this window open (it may be in the background, but not minimised).
+      const LABEL = { A: 'A', at: '@', W: 'W' }, WIN = 1080, wins = [];
+      const FACE_NAME = (k, n) => LABEL[k] + (n ? ' · side' : ' · letter');
+      function openFace(k, n) {   // k: 'A' / 'at' / 'W', n: 0 = letter face, 1 = side face
+        const old = wins.find(w => w.k === k && w.n === n && !w.win.closed); if (old) { old.win.focus(); return; }
+        const win = window.open('', 'aw_face_' + k + '_' + n, 'width=600,height=600');
+        if (!win) { alert('The window was blocked: allow pop-ups for this page.'); return; }
+        const d = win.document; d.open();
+        d.write(`<!doctype html><html><head><meta charset="utf-8"><title>A@W face · ${FACE_NAME(k, n)}</title><style>
+          html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+          canvas{position:absolute;inset:0;margin:auto;width:min(100vw,100vh);height:min(100vw,100vh);display:block}
+          #tip{position:absolute;left:12px;bottom:10px;font:12px system-ui,sans-serif;color:#888;transition:opacity 1s}
+        </style></head><body><canvas width="${WIN}" height="${WIN}"></canvas><div id="tip">${FACE_NAME(k, n)} · click or F = fullscreen · R = turn</div></body></html>`);
+        d.close();
+        const w = { k, n, win, cv: d.querySelector('canvas'), turn: 0 };
+        const full = () => { if (!d.fullscreenElement) d.documentElement.requestFullscreen().catch(() => { }); };
+        d.addEventListener('click', full);
+        d.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') full(); if (e.key === 'r' || e.key === 'R') w.turn = (w.turn + 1) % 4; });
+        win.setTimeout(() => { const t = d.getElementById('tip'); if (t) t.style.opacity = 0; }, 4000);
+        wins.push(w);
+      }
+      function drawWindows() {   // every open face window gets the current picture of its face
+        for (let i = wins.length - 1; i >= 0; i--) {
+          const w = wins[i]; if (w.win.closed) { wins.splice(i, 1); continue; }
+          const src = cubes[w.k].offs[w.n], x = w.cv.getContext('2d');   // the face as the unfolded view shows it (1080 × 1080)
+          x.setTransform(1, 0, 0, 1, 0, 0); x.translate(WIN / 2, WIN / 2); x.rotate(w.turn * Math.PI / 2); x.drawImage(src, -WIN / 2, -WIN / 2, WIN, WIN); x.setTransform(1, 0, 0, 1, 0, 0);
+        }
+      }
+      KEYS.forEach((k, i) => {   // the unfolded faces: left half = letter face, right half = side face
+        const c = cubes[k].cv; c.style.cursor = 'pointer'; c.title = 'Click a face to open it in its own window';
+        c.addEventListener('click', e => { const r = c.getBoundingClientRect(); openFace(k, e.clientX - r.left < r.width / 2 ? 0 : 1); });
+      });
+      addEventListener('beforeunload', () => wins.forEach(w => { try { w.win.close(); } catch (e) { } }));   // the windows cannot work without this page
+
       group('dView', 'v', setView);
       group('dBottom', 'b', v => { bottom = v; assign(); });
 
       let last = performance.now(), n = 0;
       function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000); last = now; n++;
+        if (n % 2 === 0) drawWindows();
         if (view === 'cube') {
           // refresh the pictures (every 2nd frame is enough: the faces themselves are drawn every 2nd / 3rd frame)
           if (n % 2 === 0) { for (let f = 0; f < 6; f++) { compose(f); faceTex[f].needsUpdate = true; } }

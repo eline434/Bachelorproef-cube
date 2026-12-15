@@ -79,6 +79,7 @@ To test, raise the `count` of a colour in `dot_counts` by one. A dot should take
 - **View:** *Diamond cube* (3D) or *Unfolded faces* (the flat 2D faces).
 - **Bottom 3 faces:** *Flocking streams*, *The letters again* or *Dark (off)*.
 - **Start the morning again:** replays the build-up of the letters. The colours from the database stay.
+- **Click a face** in the *Unfolded faces* view to open it in its own window (1080 × 1080), to show it on one panel of a real cube. The left half of each pair is the letter face, the right half the side face. In that window, click or press **F** for fullscreen and **R** to turn the picture a quarter. Keep the main page open: it draws the pictures for all windows. Your browser may ask you to allow pop-ups the first time.
 
 ## Troubleshooting
 
