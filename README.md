@@ -27,9 +27,8 @@ The page reads its Supabase settings from `js/supabase.local.js`. If the file is
 const SUPABASE = {
     url: 'https://<your-project>.supabase.co',
     anonKey: '<your publishable / anon key>',
-    // optional, these are the defaults:
-    // table: 'dots',
-    // colourTable: 'colors',
+    // optional, this is the default:
+    // countTable: 'dot_counts',
 };
 ```
 
@@ -37,14 +36,16 @@ Find the URL and key in Supabase under **Project Settings → API**. Only ever u
 
 ### What the database needs
 
-| Table    | Columns the page reads | Example                         |
-|----------|------------------------|---------------------------------|
-| `dots`   | `id`, `color`          | `42`, `purple`                  |
-| `colors` | `color`, `hex`         | `purple`, `#7A5CFF`             |
+The page reads only one table:
 
-- `dots`: one row per sticker. `id` must increase, because the page asks for rows with an `id` higher than the last one it has seen. `color` is a name from the `colors` table, or a hex code like `#7A5CFF`.
-- `colors`: maps colour names to hex codes. If this table can't be read, the page falls back to built-in values for purple, pink, yellowgreen, teal and orange.
-- The **anon** role needs **read (SELECT)** access to both tables. If Row Level Security is on, add a read policy for `anon`.
+| Table        | Columns the page reads    | Example                       |
+|--------------|---------------------------|-------------------------------|
+| `dot_counts` | `id`, `color`, `hex`, `count` | `1`, `purple`, `#C35BC7`, `12` |
+
+- One row per colour. `count` is the number of stickers in that colour, and the cube shows exactly that many dots in `hex`: 1 in the database = 1 coloured dot on the cube.
+- When a `count` goes up, that many dots take the colour. When it goes down, that many dots of that colour turn grey again.
+- The order of the rows (by `id`) is the order in which the percentages take turns.
+- The **anon** role needs **read (SELECT)** access to `dot_counts`. If Row Level Security is on, add a read policy for `anon`.
 
 ## 3. Run it
 
@@ -66,11 +67,11 @@ The side panel shows the status of the database:
 | Status text                                         | Meaning                                         |
 |-----------------------------------------------------|-------------------------------------------------|
 | *Connecting to the database…*                       | Loading                                          |
-| *Live: new stickers appear as they are added.*      | Connected. The page checks for new rows every 2 s. |
+| *Live: the cube follows dot_counts.*                | Connected. The page reads the counts every 2 s. |
 | *No connection to the database, trying again…*      | Wrong URL or key, no read access, or offline    |
 | *No Supabase settings (js/supabase.local.js).*      | The settings file is missing                    |
 
-To test, add a row to `dots` (for example `color = purple`). A dot should take that colour within a few seconds. The **Visitors** counter goes up by one.
+To test, raise the `count` of a colour in `dot_counts` by one. A dot should take that colour within a few seconds, and the **Visitors** counter goes up by one. Lower it again and the dot turns grey.
 
 ## Using the page
 
@@ -82,7 +83,7 @@ To test, add a row to `dots` (for example `color = purple`). A dot should take t
 ## Troubleshooting
 
 - **Black screen or no cube:** check the browser console (F12). WebGL must be enabled.
-- **Dots stay grey:** the `color` value isn't in the `colors` table. The console shows *Unknown sticker colour*. Add it to `colors` or use a hex code.
+- **Dots stay grey:** check that the row in `dot_counts` has a valid `hex` (like `#C35BC7`) and a `count` above 0.
 - **Error 401 or 403 in the console:** wrong key, or Row Level Security is blocking anon reads.
 - **Slow on a laptop:** nine animations run at the same time. Close other tabs or use the *Dark (off)* bottom option.
 

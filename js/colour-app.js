@@ -180,63 +180,38 @@
       }
       window.AW_ADJUST = adjust;   // the totem preview reuses the same letters
 
-      // ---- database: every new row in the Supabase table 'dots' colours one dot with the colour of that sticker ----
-      // columns: id, created_at, session_id, sticker_id, color, x, y. On opening the page all rows so far are applied at once,
-      // after that the table is checked every POLL seconds and each new row arrives as a travelling, animated dot.
-      // The exact colour comes from the colours table (columns: id, color, hex, category, count): 'purple' -> '#7A5CFF'.
+      // ---- database: the Supabase table 'dot_counts' (columns: id, color, hex, category, count) ----
+      // Every POLL seconds the counts are read. When the count of a colour goes up, that many dots on the cube take that colour;
+      // when it goes down, that many dots of that colour turn grey again. 1 in the database = 1 coloured dot on the cube.
       const POLL = 2;
       function startDatabase() {
         const totem = window.AW_TOTEM, status = document.getElementById('db');
         if (!totem) return;   // (page without the totem)
         if (typeof SUPABASE === 'undefined') { if (status) status.textContent = 'No Supabase settings (js/supabase.local.js).'; return; }
-        const cfg = SUPABASE, DB_TABLE = cfg.table || 'dots', COLOUR_TABLE = cfg.colourTable || 'colors', headers = { apikey: cfg.anonKey, Authorization: 'Bearer ' + cfg.anonKey };
-        // colour name -> hex. These are the colours table as it is now (backup if that table can't be read); the table itself overrides them
-        const HEX = { purple: '#7A5CFF', pink: '#FF6FB5', yellowgreen: '#D6F57A', teal: '#AEEDE2', orange: '#FFB36B' };
+        const cfg = SUPABASE, COUNT_TABLE = cfg.countTable || 'dot_counts', headers = { apikey: cfg.anonKey, Authorization: 'Bearer ' + cfg.anonKey };
         const cleanHex = h => { h = String(h || '').trim().toUpperCase(); if (/^[0-9A-F]{6}$/.test(h)) h = '#' + h; return /^#[0-9A-F]{6}$/.test(h) ? h : null; };
-        async function loadColours() {
-          try {
-            const res = await fetch(`${cfg.url}/rest/v1/${COLOUR_TABLE}?select=color,hex`, { headers });
-            if (!res.ok) throw new Error(res.status + ' ' + (await res.text()));
-            const rows = await res.json();
-            for (const r of rows) { const h = cleanHex(r.hex); if (r.color && h) HEX[String(r.color).trim().toLowerCase()] = h; }
-            AWT.setGroups(rows.map(r => ({ name: String(r.color || '').trim(), hex: cleanHex(r.hex) })));   // the percentage groups = the colours of this table
-          } catch (err) {
-            console.warn('Supabase colours table "' + COLOUR_TABLE + '":', err);
-            AWT.setGroups(Object.entries(HEX).map(([name, hex]) => ({ name, hex })));   // backup: the built-in colours
-          }
-        }
-        const toColour = c => {   // 'purple' -> '#7A5CFF' (from the colours table); a hex code in the dot row also works
-          c = String(c || '').trim();
-          let h = HEX[c.toLowerCase()] || cleanHex(c);
-          if (!h && (h = cssHex(c))) {   // not in the colours table but a normal colour name ('red', 'blue', ...): use it, and add it to the percentage loop
-            HEX[c.toLowerCase()] = h;
-            if (!AWT.group(h)) AWT.setGroups([...AWT.GROUPS, { name: c.toLowerCase(), hex: h }]);
-          }
-          if (!h) console.warn('Unknown sticker colour (not in the colours table):', c);
-          return h || '#555558';   // unknown: stays grey
-        };
-        const cssCtx = document.createElement('canvas').getContext('2d');
-        function cssHex(name) {   // a CSS colour name -> '#RRGGBB' (null if the browser does not know the name)
-          if (!/^[a-z]+$/i.test(name)) return null;
-          cssCtx.fillStyle = '#010203'; cssCtx.fillStyle = name;
-          return cssCtx.fillStyle === '#010203' ? null : cleanHex(cssCtx.fillStyle);
-        }
-        let lastId = -1, first = true, busy = false;
-        async function fetchNew() {
+        const shown = new Map();   // hex -> how many dots of that colour are on the cube now
+        let first = true, busy = false;
+        async function sync() {   // the cube follows dot_counts: 1 in count = 1 coloured dot on the cube
           if (busy) return; busy = true;
           try {
-            const res = await fetch(`${cfg.url}/rest/v1/${DB_TABLE}?select=id,color&id=gt.${lastId}&order=id.asc&limit=1000`, { headers });
+            const res = await fetch(`${cfg.url}/rest/v1/${COUNT_TABLE}?select=color,hex,count&order=id.asc`, { headers });
             if (!res.ok) throw new Error(res.status + ' ' + (await res.text()));
-            const rows = await res.json();
-            if (rows.some(r => r.color && !HEX[String(r.color).trim().toLowerCase()] && !cleanHex(r.color))) await loadColours();   // a new colour was added to the colours table
-            for (const r of rows) { lastId = Math.max(lastId, r.id); if (r.color) totem.addSticker(toColour(r.color), !first); }
-            if (rows.length === 1000) { busy = false; return fetchNew(); }   // more waiting: keep reading
+            const rows = await res.json(), want = new Map();
+            for (const r of rows) { const h = cleanHex(r.hex); if (h) want.set(h, (want.get(h) || 0) + Math.max(0, Math.floor(Number(r.count) || 0))); }
+            AWT.setGroups(rows.map(r => ({ name: String(r.color || '').trim(), hex: cleanHex(r.hex) })));   // the percentage loop: the colours in the order of the table
+            for (const h of new Set([...shown.keys(), ...want.keys()])) {   // (a colour that left the table or changed its hex goes back to 0)
+              const have = shown.get(h) || 0, goal = want.get(h) || 0;
+              for (let n = have; n < goal; n++) totem.addSticker(h, !first);      // count went up: one dot more in that colour
+              for (let n = have; n > goal; n--) totem.removeSticker(h);          // count went down: one dot less
+              if (goal) shown.set(h, goal); else shown.delete(h);
+            }
             first = false;
-            if (status) status.textContent = 'Live: new stickers appear as they are added.';
+            if (status) status.textContent = 'Live: the cube follows ' + COUNT_TABLE + '.';
           } catch (err) { console.warn('Supabase:', err); if (status) status.textContent = 'No connection to the database, trying again…'; }
           busy = false;
         }
-        loadColours().then(() => { fetchNew(); setInterval(fetchNew, POLL * 1000); });
+        sync(); setInterval(sync, POLL * 1000);
       }
       addEventListener('load', startDatabase);   // totem.js is loaded after this file
 

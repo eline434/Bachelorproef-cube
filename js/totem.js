@@ -26,7 +26,6 @@
       this.lastRP = this.D.map(d => [d.x, d.y]);
     }
     setColour(i, c) { this.colours[i] = c ? AWT.col(c) : null; }
-    visible(i) { const d = this.D[i]; return d.x > 40 && d.x < F - 40 && d.y > 40 && d.y < F - 40; }
     edgePoint(side, out) {
       const u = Math.random() < 0.45 ? (Math.random() < 0.5 ? rnd(-0.05, 0.18) : rnd(0.82, 1.05)) : rnd(0, 1), p = u * F;
       return side === 0 ? [p, -out] : side === 1 ? [F + out, p] : side === 2 ? [p, F + out] : [-out, p];
@@ -115,21 +114,27 @@
     cubes[k] = { k, cv, ctx: cv.getContext('2d'), letter, sides: [makeSide(k, sideN[fi]), makeSide(k, sideN[fi + 1])], flying: [], offs: [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = c.height = F; return c; }) };
   }
 
-  // ---------- visitors: a sticker colours a letter dot first; when the letters are full it travels to a side ----------
+  // ---------- visitors: a sticker colours one random grey dot, on a letter or on a side ----------
   let visitors = 0, target = 0, backMode = 'same';
   function letterFree() { const out = []; for (const k of KEYS) cubes[k].letter.colours.forEach((c, i) => { if (!c) out.push([k, i]); }); return out; }
   const applied = [];   // every sticker colour that came in from the database, in order (to replay after a restart)
-  function oneVisitor(animated, colour) {   // one sticker = one of the 3,000 dots gets its colour: the letters first, then the colour travels onto a side
+  function oneVisitor(animated, colour) {   // one sticker = one of the 3,000 dots gets its colour
     if (visitors >= VISITORS) return;
     visitors++;
-    const col = colour || PALETTE[Math.floor(Math.random() * PALETTE.length)], free = letterFree();
-    if (free.length) { const [k, i] = free[Math.floor(Math.random() * free.length)]; cubes[k].letter.setColour(i, col); }
-    else {
-      const tNow = letterTime(), faces = [];
-      for (const k of KEYS) for (const s of [0, 1]) { const sd = cubes[k].sides[s], grey = []; sd.colours.forEach((c, i) => { if (!c && !(sd.reserved && sd.reserved.has(i)) && (!animated || sd.visible(i))) grey.push(i); }); if (!grey.length && animated) sd.colours.forEach((c, i) => { if (!c && !(sd.reserved && sd.reserved.has(i))) grey.push(i); }); if (grey.length) faces.push([cubes[k], s, grey]); }
-      if (faces.length) {
-        const [cube, s, grey] = faces[Math.floor(Math.random() * faces.length)], side = cube.sides[s], tgt = grey[Math.floor(Math.random() * grey.length)];
-        if (animated) {
+    const col = colour || PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    // every grey dot has the same chance, from the first sticker on: the letter dots and the side dots of the
+    // 3 bottom faces go into one pool (a side dot that a colour is already flying to doesn't count as grey).
+    // The sides have more dots than the letters, so they get coloured a little more often.
+    const pool = letterFree().map(([k, i]) => ({ cube: cubes[k], i, side: false }));
+    for (const k of KEYS) { const sd = cubes[k].sides[0]; sd.colours.forEach((c, i) => { if (!c && !(sd.reserved && sd.reserved.has(i))) pool.push({ cube: cubes[k], i, side: true }); }); }
+    if (pool.length) {
+      const pick = pool[Math.floor(Math.random() * pool.length)], cube = pick.cube;
+      if (!pick.side) cube.letter.setColour(pick.i, col);
+      else {
+        // the picked dot is kept even when its flock is off screen right now: so every flock of the face gets a chance
+        // in proportion to its grey dots, and colours that arrive together don't all end up in the same flock
+        const s = 0, side = cube.sides[s], tgt = pick.i;
+        if (animated) {   // the colour travels from a letter dot over the edge of the cube onto the side
           const L = cube.letter, li = Math.floor(Math.random() * L.NR), src = (L.lastRP || L.R)[li];
           const bx = s === 0 || backMode === 'same' ? src[0] : F - src[0], by = s === 1 && backMode === 'rotate' ? F - src[1] : src[1];   // from the back: the turned letter
           cube.flying.push({ src: [bx + (s === 0 ? 0 : 2 * F), by], tgt, s, col, t0: performance.now(), dur: rnd(2.2, 3.4) * 1000, bend: rnd(-0.35, 0.35), tr: [] });
@@ -139,17 +144,29 @@
     }
     decor();
   }
-  function decor() {   // the flying dots and the edge dots of every face take colours at the same pace as the stickers
-    const frac = Math.min(1, visitors / VISITORS);
+  function decor() {
     for (const k of KEYS) { const L = cubes[k].letter, n = L.colours.filter(Boolean).length; L.colourSoft = 1 - 0.45 * smooth(n / Math.max(1, L.NR)); }   // many coloured dots: their routes get a little lighter, so they never pile up into a heavy knot
-    for (const k of KEYS) for (const L of [cubes[k].letter, ...cubes[k].sides]) for (const arr of [L.flyCol, L.statCol]) {
-      let have = arr.filter(Boolean).length; const want = Math.round(frac * arr.length);
-      if (have >= want) continue; const free = []; arr.forEach((c, j) => { if (!c) free.push(j); });
-      while (have < want && free.length) { const pick = applied.length ? applied : PALETTE; arr[free.splice(Math.floor(Math.random() * free.length), 1)[0]] = pick[Math.floor(Math.random() * pick.length)]; have++; }   // the same mix of colours as the real stickers
-    }
+    // (the flying and edge dots stay grey: only real stickers colour a dot, 1 sticker = 1 dot)
   }
   function addSticker(colour, animated) {   // a new row in the database: one dot takes the sticker's colour
     applied.push(colour); oneVisitor(animated, colour); target = visitors; ui();
+  }
+  function removeSticker(colour) {   // a count went down in the database: one dot of that colour turns grey again (the last place it fills first: sides, then letters)
+    const h = AWT.col(colour), same = c => c && c.toUpperCase() === String(h).toUpperCase();
+    const ai = applied.map(same).lastIndexOf(true); if (ai >= 0) applied.splice(ai, 1);
+    let done = false;
+    for (const k of KEYS) {   // a dot still on its way to a side: it simply does not arrive
+      const c = cubes[k], fi = c.flying.findIndex(fl => same(fl.col));
+      if (fi >= 0) { const fl = c.flying.splice(fi, 1)[0], sd = c.sides[fl.s]; if (sd.reserved) sd.reserved.delete(fl.tgt); done = true; break; }
+    }
+    if (!done) {
+      const spots = [];
+      for (const k of KEYS) cubes[k].sides.forEach(sd => sd.colours.forEach((c, i) => { if (same(c)) spots.push(() => sd.setColour(i, null)); }));
+      if (!spots.length) for (const k of KEYS) { const L = cubes[k].letter; L.colours.forEach((c, i) => { if (same(c)) spots.push(() => L.setColour(i, null)); }); }
+      if (spots.length) { spots[Math.floor(Math.random() * spots.length)](); done = true; }
+    }
+    if (done) visitors = Math.max(0, visitors - 1);
+    decor(); target = visitors; ui();
   }
   function reset() {
     visitors = 0; target = 0;
@@ -174,7 +191,10 @@
       // travelling colours: from the letter over the edge onto the side, then they colour a grey dot there
       c.flying = c.flying.filter(fl => {
         const u = Math.min(1, (now - fl.t0) / fl.dur), e = 1 - Math.pow(1 - u, 2.2);
-        const sd = c.sides[fl.s], tp = (sd.lastRP || sd.R)[fl.tgt], ox = fl.s === 0 ? F : 3 * F, P0 = fl.src, P3 = [ox + tp[0], tp[1]];
+        const sd = c.sides[fl.s], tp = (sd.lastRP || sd.R)[fl.tgt], ox = fl.s === 0 ? F : 3 * F, P0 = fl.src;
+        // the target dot may be off the face (its flock is outside): then the colour flies to the nearest point on the
+        // face's edge, where that dot will come in, and stays inside the side face instead of flying over the letter
+        const P3 = [ox + Math.max(R, Math.min(F - R, tp[0])), Math.max(R, Math.min(F - R, tp[1]))];
         const dx = P3[0] - P0[0], dy = P3[1] - P0[1], c1 = [P0[0] + dx * 0.3 - dy * fl.bend, P0[1] + dy * 0.3 + dx * fl.bend], c2 = [P0[0] + dx * 0.75, P0[1] + dy * 0.75];
         const v = 1 - e, x = v * v * v * P0[0] + 3 * v * v * e * c1[0] + 3 * v * e * e * c2[0] + e * e * e * P3[0], y = v * v * v * P0[1] + 3 * v * v * e * c1[1] + 3 * v * e * e * c2[1] + e * e * e * P3[1];
         fl.tr.push([x, y]); if (fl.tr.length > 30) fl.tr.shift();
@@ -216,6 +236,6 @@
   document.getElementById('restart').onclick = () => { reset(); for (const c of applied) oneVisitor(false, c); target = visitors; t0 = performance.now(); nextAuto = AUTO_EVERY; for (const k of KEYS) cubes[k].letter.events = []; ui(); };   // build-up again, the colours from the database stay
   setInterval(ui, 500);
   AWT.setBoost(true);   // brighter colours for the LED panels (lines and numbers)
-  window.AW_TOTEM = { cubes, applied, KEYS, F, addSticker, playMoment: () => play() };   // (js/percentages.js uses cubes, applied, KEYS and F)
+  window.AW_TOTEM = { cubes, applied, KEYS, F, addSticker, removeSticker, playMoment: () => play() };   // (js/percentages.js uses cubes, applied, KEYS and F)
   ui(); requestAnimationFrame(frame);
 })();
