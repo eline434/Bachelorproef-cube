@@ -59,5 +59,5 @@ The files share no modules. They talk through **globals on `window`**, so **the 
 - **Colours:** `null` or a grey means "no sticker yet". Any `#RRGGBB` that isn't in the grey list counts as a sticker colour. Unknown colour names fall back to grey `#555558` and log a warning.
 - **`AW_ADJUST` is a chain:** `colour-app.js` defines it and `diamond-letters.js` wraps it. If you change how letters are laid out, check both.
 - **Performance:** 3 letters and 6 side faces animate at the same time. Letter faces are redrawn every 3rd frame and side faces every 2nd frame. Keep per-frame work light.
-- **Secrets:** `js/supabase.local.js` holds the Supabase URL and the publishable (anon) key. Its comment refers to a template `supabase.example.js`, which doesn't exist yet. Don't put a service-role key in this file.
+- **Secrets:** `js/supabase.local.js` holds the Supabase URL and the publishable (anon) key. `js/supabase.example.js` is an empty template for it. Don't put a service-role key in either file.
 - **Debugging handles in the console:** `AW_TOTEM`, `AW_DIAMOND` (`setBottom`, `setYaw`, `setPitch`), `AWT`, `AW_DATA`, and `AW_GAME` (only in the stand-alone colouring app).
