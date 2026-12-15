@@ -25,6 +25,22 @@
       const TAIL = { A: [[752, 852], [778, 859], [805, 858], [830, 850], [850, 838]] };   // bottom-right tail of the A: comes out of the side of the leg (where it is in the original) and curves up, like the curl of the left leg
       const SWAP = 0.7;            // share of the letter dots that change places with another dot for a while, then come back
       const AWAY = 0.22;           // share of the letter dots that sometimes fly back to the corners and return (letter gets a bit unclear)
+      // letter shapes from a font: the dots fill A, @ and W as this font draws them (false = the shape of the original animation)
+      const USE_FONT = true;
+      const font = sz => `700 ${sz}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      const GLYPH = { A: 'A', at: '@', W: 'W' };
+      // draws the character on a hidden canvas and fits it into the box (x0, y0)-(x1, y1); returns inside(x, y)
+      function glyphMask(slug, x0, y0, x1, y1) {
+        const SZ = 800, W = 1400, H = 1200, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.font = font(SZ); g.textBaseline = 'alphabetic'; g.fillStyle = '#000'; g.fillText(GLYPH[slug], 200, 950);
+        const px = g.getImageData(0, 0, W, H).data, on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && px[(y * W + x) * 4 + 3] > 127;
+        let gx0 = W, gy0 = H, gx1 = 0, gy1 = 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 127) { gx0 = Math.min(gx0, x); gy0 = Math.min(gy0, y); gx1 = Math.max(gx1, x); gy1 = Math.max(gy1, y); }
+        const s = Math.min((x1 - x0) / (gx1 - gx0), (y1 - y0) / (gy1 - gy0));   // keep the font's proportions, centred in the box
+        const ox = (x0 + x1) / 2 - s * (gx0 + gx1) / 2, oy = (y0 + y1) / 2 - s * (gy0 + gy1) / 2;
+        return (x, y) => on(Math.round((x - ox) / s), Math.round((y - oy) / s));
+      }
       function adjust(D0) {
         const D = JSON.parse(JSON.stringify(D0)); let cx = 0, cy = 0;
         // organic, even letter: the dots spread over the letter shape like a relaxed honeycomb (centroidal Voronoi):
@@ -37,8 +53,10 @@
           for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of buck.get((cx0 + i) + ',' + (cy0 + j)) || []) bd = Math.min(bd, (q[0] - x) ** 2 + (q[1] - y) ** 2); return Math.sqrt(bd);
         };
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of R0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-        const cand = []; for (let y = y0 - IN; y <= y1 + IN; y += 4) for (let x = x0 - IN; x <= x1 + IN; x += 4) if (nearOrig(x, y) < IN && !(TAIL[D.slug] && x > TAIL[D.slug][0][0] + 8 && y > TAIL[D.slug][0][1] - 25)) cand.push([x, y]);   // the tail is placed by hand below
-        const N = Math.round(cand.length * 16 / (0.866 * MIN_GAP * MIN_GAP));
+        const cand = [];
+        if (USE_FONT && GLYPH[D.slug]) { const inside = glyphMask(D.slug, x0, y0, x1, y1); for (let y = y0; y <= y1; y += 4) for (let x = x0; x <= x1; x += 4) if (inside(x, y)) cand.push([x, y]); }
+        else for (let y = y0 - IN; y <= y1 + IN; y += 4) for (let x = x0 - IN; x <= x1 + IN; x += 4) if (nearOrig(x, y) < IN && !(TAIL[D.slug] && x > TAIL[D.slug][0][0] + 8 && y > TAIL[D.slug][0][1] - 25)) cand.push([x, y]);   // the tail is placed by hand below
+        const N = Math.min(R0.length, Math.round(cand.length * 16 / (0.866 * MIN_GAP * MIN_GAP)));   // (never more places than original dots: each place takes over one dot's flight)
         let sites = []; const sh = cand.slice().sort(() => Math.random() - 0.5);
         for (const c of sh) { if (sites.length >= N) break; if (sites.every(q => (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 >= (0.85 * MIN_GAP) ** 2)) sites.push(c.slice()); }
         for (const c of sh) { if (sites.length >= N) break; sites.push(c.slice()); }
@@ -53,7 +71,7 @@
           }
           sites = sites.map((q, i) => sn[i] ? [sx[i] / sn[i], sy[i] / sn[i]] : q);
         }
-        if (TAIL[D.slug]) {                                     // the tail: dots evenly along a soft curve, so it reads as one clean stroke
+        if (TAIL[D.slug] && !USE_FONT) {                                  // the tail: dots evenly along a soft curve, so it reads as one clean stroke
           const T = TAIL[D.slug], step = 0.95 * MIN_GAP; let carry = 0;
           for (let k = 0; k + 1 < T.length; k++) {
             const a = T[k], b = T[k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
