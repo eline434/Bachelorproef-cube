@@ -28,6 +28,7 @@ js/totem.js                builds the 3 cubes (letter face + side faces), visito
 js/percentages.js          percentage moment on the 3 bottom faces (one colour at a time, in a loop) -> window.AW_PERCENT
 js/vendor/three.min.js     three.js
 js/diamond-cube.js         the 3D corner-standing cube that shows the face canvases -> window.AW_DIAMOND
+js/panel.js                the tab that slides the side panel (<aside>) away so the cube gets the whole screen
 ```
 
 ## How the parts connect

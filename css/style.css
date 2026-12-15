@@ -23,6 +23,44 @@
       display: grid;
       grid-template-columns: 1fr 300px;
       height: 100%;
+      overflow: hidden;
+      transition: grid-template-columns .45s ease;
+    }
+
+    /* the side panel slid away: the stage (and the cube) gets the whole screen */
+    .app.panel-hidden {
+      grid-template-columns: 1fr 0px;
+    }
+
+    .app.panel-hidden aside {
+      transform: translateX(100%);
+    }
+
+    .panel-toggle {
+      position: fixed;
+      top: 50%;
+      right: 300px;
+      z-index: 10;
+      width: 22px;
+      height: 56px;
+      margin-top: -28px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-right: 0;
+      border-radius: 8px 0 0 8px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 16px;
+      cursor: pointer;
+      transition: right .45s ease, color .2s;
+    }
+
+    .panel-toggle:hover {
+      color: var(--ink);
+    }
+
+    .app.panel-hidden .panel-toggle {
+      right: 0;
     }
 
     .stage {
@@ -68,6 +106,8 @@
     }
 
     aside {
+      min-width: 300px;
+      transition: transform .45s ease;
       background: var(--panel);
       border-left: 1px solid var(--line);
       padding: 20px;

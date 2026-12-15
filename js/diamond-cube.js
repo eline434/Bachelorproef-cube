@@ -97,6 +97,7 @@
         renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
       }
       window.addEventListener('resize', resize);
+      if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(holder);   // the stage grows or shrinks (side panel slides away): the 3D view follows
 
       // drag / zoom
       let yaw = 0.6, pitchA = 0.1, zoom = 1, dragging = false, autoSpin = true, px = 0, py = 0;
