@@ -25,6 +25,7 @@ js/letter-animation.js     the letter animation engine -> window.AWLetter (class
 js/colour-app.js           letter adjustments + Supabase polling (+ an optional stand-alone colouring app)
 js/diamond-letters.js      wraps AW_ADJUST: rotates/scales each letter to stand upright on the diamond
 js/totem.js                builds the 3 cubes (letter face + side faces), visitors/sticker logic -> window.AW_TOTEM
+js/percentages.js          percentage moment on the 3 bottom faces (one colour at a time, in a loop) -> window.AW_PERCENT
 js/vendor/three.min.js     three.js
 js/diamond-cube.js         the 3D corner-standing cube that shows the face canvases -> window.AW_DIAMOND
 ```
@@ -46,7 +47,8 @@ The files share no modules. They talk through **globals on `window`**, so **the 
    - Creates one `AWLetter` per letter from `AW_ADJUST(AW_DATA[k])`, plus 2 `Stream` side faces per cube. A `Stream` is a flocking animation in which groups of dots fly in along curves, clash and fly out. Each cube draws to offscreen canvases (`cubes[k].offs[0]` = letter face, `offs[1]` = side face). In the flat view, the canvases go into `#stage`.
    - Sticker logic in `oneVisitor()`: a free letter dot gets the colour first. When all letter dots are coloured, a dot flies from the letter onto a grey side dot. `decor()` colours the flying and edge dots at the same rate.
    - Runs the main animation loop, plays an automatic `drop` moment every 90 s (A, @ and W slightly staggered), updates the side panel (`#vcount`, `#stat`) and runs the "Start the morning again" button (`#restart`), which replays all stickers that have already been applied.
-8. **`diamond-cube.js` → `window.AW_DIAMOND`** (the last script; it needs `AW_TOTEM` and `THREE`): adds the View and Bottom-faces controls to the side panel and builds a three.js scene with a cube turned so (1,1,1) points up, on a pole, base and floor. The **3 top faces** show the letter canvases. The **3 bottom faces** show the side streams, the letters again, or stay dark. Each face texture is redrawn every 2nd frame. You can drag to orbit, scroll to zoom and double-click to start the auto-spin again. The "Unfolded faces" view hides the 3D view and shows the flat 2D canvases.
+8. **`percentages.js` → `window.AW_PERCENT = { tick, draw, show }`** (right after `totem.js`): every 40 s the side dots of the 3 bottom faces glide to the edges (`Stream.showK`) and the faces show the share of one sticker colour (its stickers / all stickers), in bold Helvetica Neue, as an outline that fills in. The colours take turns in the order of `AWT.GROUPS` (from the `colors` table, plus any normal colour name that shows up in `dots`). `totem.js` calls `AW_PERCENT.tick()` every frame and `AW_PERCENT.draw()` when a bottom face is drawn.
+9. **`diamond-cube.js` → `window.AW_DIAMOND`** (the last script; it needs `AW_TOTEM` and `THREE`): adds the View and Bottom-faces controls to the side panel and builds a three.js scene with a cube turned so (1,1,1) points up, on a pole, base and floor. The **3 top faces** show the letter canvases. The **3 bottom faces** show the side streams, the letters again, or stay dark. Each face texture is redrawn every 2nd frame. You can drag to orbit, scroll to zoom and double-click to start the auto-spin again. The "Unfolded faces" view hides the 3D view and shows the flat 2D canvases.
 
 ## Data flow in one line
 

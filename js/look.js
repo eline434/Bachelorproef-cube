@@ -27,6 +27,28 @@
         c = col(c); if (ORB[c]) return c; if (TONE[c]) return TONE[c]; return typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c) ? c : 'd1';
       }
       function dot(ctx, x, y, r, c) { if (!(r > 0.2)) return; const sp = sprite(keyOf(c)), w = r * 2 * S / D; ctx.drawImage(sp, x - w / 2, y - w / 2, w, w); }
-      return { BG, PALETTE, col, dot, keyOf, line: a => `rgba(235,235,245,${0.32 * a})` };
+      // ---- groups for the percentages: one group per colour of the colours table in Supabase (filled by colour-app.js) ----
+      const GROUPS = [];   // { name, short, hex } - the array itself stays the same object, only its contents change
+      const hexOf = c => { c = col(c); return typeof c === 'string' ? c.trim().toUpperCase() : null; };
+      function setGroups(list) {   // list: [{ name, hex }] -> keeps the order, one group per hex code
+        const seen = new Set(); GROUPS.length = 0;
+        for (const { name, hex } of list) { const h = hexOf(hex); if (!h || seen.has(h)) continue; seen.add(h); GROUPS.push({ name, short: name, hex: h }); }
+      }
+      const group = c => { const h = hexOf(c); return GROUPS.find(g => g.hex === h) || null; };   // the group of a sticker colour (null: no group)
+      // ---- vivid: a more saturated, slightly lighter version of a colour for lines and numbers (only with the LED boost on) ----
+      let boost = false; const vividCache = new Map();
+      function vivid(c) {
+        c = col(c); if (!boost || typeof c !== 'string' || !/^#[0-9A-F]{6}$/i.test(c)) return c;
+        if (vividCache.has(c)) return vividCache.get(c);
+        const n = parseInt(c.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+        let h = 0, s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+        if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        const out = `hsl(${Math.round(h * 60 + 360) % 360},${Math.round(Math.min(1, s * 1.2 + 0.05) * 100)}%,${Math.round(Math.min(0.75, l + 0.04) * 100)}%)`;
+        vividCache.set(c, out); return out;
+      }
+      const setBoost = on => { boost = !!on; vividCache.clear(); };
+      setGroups(PALETTE.map(h => ({ name: h, hex: h })));   // until the colours table is read
+      return { BG, PALETTE, col, dot, keyOf, line: a => `rgba(235,235,245,${0.32 * a})`, GROUPS, setGroups, group, vivid, setBoost };
     })();
   

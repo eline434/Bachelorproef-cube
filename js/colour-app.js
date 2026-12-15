@@ -197,15 +197,30 @@
           try {
             const res = await fetch(`${cfg.url}/rest/v1/${COLOUR_TABLE}?select=color,hex`, { headers });
             if (!res.ok) throw new Error(res.status + ' ' + (await res.text()));
-            for (const r of await res.json()) { const h = cleanHex(r.hex); if (r.color && h) HEX[String(r.color).trim().toLowerCase()] = h; }
-          } catch (err) { console.warn('Supabase colours table "' + COLOUR_TABLE + '":', err); }
+            const rows = await res.json();
+            for (const r of rows) { const h = cleanHex(r.hex); if (r.color && h) HEX[String(r.color).trim().toLowerCase()] = h; }
+            AWT.setGroups(rows.map(r => ({ name: String(r.color || '').trim(), hex: cleanHex(r.hex) })));   // the percentage groups = the colours of this table
+          } catch (err) {
+            console.warn('Supabase colours table "' + COLOUR_TABLE + '":', err);
+            AWT.setGroups(Object.entries(HEX).map(([name, hex]) => ({ name, hex })));   // backup: the built-in colours
+          }
         }
         const toColour = c => {   // 'purple' -> '#7A5CFF' (from the colours table); a hex code in the dot row also works
           c = String(c || '').trim();
-          const h = HEX[c.toLowerCase()] || cleanHex(c);
+          let h = HEX[c.toLowerCase()] || cleanHex(c);
+          if (!h && (h = cssHex(c))) {   // not in the colours table but a normal colour name ('red', 'blue', ...): use it, and add it to the percentage loop
+            HEX[c.toLowerCase()] = h;
+            if (!AWT.group(h)) AWT.setGroups([...AWT.GROUPS, { name: c.toLowerCase(), hex: h }]);
+          }
           if (!h) console.warn('Unknown sticker colour (not in the colours table):', c);
           return h || '#555558';   // unknown: stays grey
         };
+        const cssCtx = document.createElement('canvas').getContext('2d');
+        function cssHex(name) {   // a CSS colour name -> '#RRGGBB' (null if the browser does not know the name)
+          if (!/^[a-z]+$/i.test(name)) return null;
+          cssCtx.fillStyle = '#010203'; cssCtx.fillStyle = name;
+          return cssCtx.fillStyle === '#010203' ? null : cleanHex(cssCtx.fillStyle);
+        }
         let lastId = -1, first = true, busy = false;
         async function fetchNew() {
           if (busy) return; busy = true;
