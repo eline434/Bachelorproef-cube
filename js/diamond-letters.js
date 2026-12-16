@@ -15,7 +15,7 @@
         // centre on the middle of the letter's dots (its visual weight), then make sure nothing reaches the edge dots
         let mx = 0, my = 0; for (const p of D.R) { const q = rot(p); mx += q[0]; my += q[1]; } mx /= D.R.length; my /= D.R.length;
         const half = Math.max(mx - x0, x1 - mx, my - y0, y1 - my);
-        const BIG = Math.min(FIT / Math.max(x1 - x0, y1 - y0), (C - 150) / half);
+        const BIG = Math.min(FIT / Math.max(x1 - x0, y1 - y0), (C - 150) / half) * ((window.AW_LETTER_SIZE || {})[D.slug] || 1);   // the @ is smaller (colour-app.js: LETTER_SIZE)
         const tf = p => { const q = rot(p); return [C + BIG * (q[0] - mx), C + BIG * (q[1] - my)]; };
         D.R.forEach((p, i) => { const q = tf(p), d = [q[0] - p[0], q[1] - p[1]]; D.r_c1[i] = shift(D.r_c1[i], d, 0.28); D.r_c2[i] = shift(D.r_c2[i], d, 0.7); D.R[i] = q; });
         D.T.forEach((p, i) => {

@@ -5,7 +5,7 @@
       let t0 = performance.now();
       // game look: letter slightly bigger (around its own centre), fewer dots, all dots the same size, overlapping only partly. Routes are bent along so the motion keeps its shape.
       const LETTER_SCALE = 1.1, DOT_R = 13;   // every dot (letter, flying, piles) has the same radius
-      const MIN_GAP = 31;           // spacing of the dots in the letter (px, original size): higher = fewer dots
+      const MIN_GAP_ALL = 31;           // spacing of the dots in the letter (px, original size): higher = fewer dots
       const INSIDE = { A: 10, at: 10, W: 14 };   // how wide the letter shape is taken around the original dots (W a bit wider: its thin stroke gets fuller)
       const BLACK_SHARE = 0.7;     // share of the letter dots that is black (the rest are greys); a black dot still never touches more than one other black dot
       const FLY_BLACK = 0.4;       // share of the dots at the sides (edge dots + flying dots) that is black; at most two black dots together there, never a clump
@@ -29,6 +29,8 @@
       const USE_FONT = true;
       const font = sz => `700 ${sz}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
       const GLYPH = { A: 'A', at: '@', W: 'W' };
+      // size of each letter on the cube (1 = full size): the @ is a small one. It keeps all its dots, so it looks denser
+      const LETTER_SIZE = window.AW_LETTER_SIZE = { A: 1, at: 0.75, W: 1 };
       // draws the character on a hidden canvas and fits it into the box (x0, y0)-(x1, y1); returns inside(x, y)
       function glyphMask(slug, x0, y0, x1, y1) {
         const SZ = 800, W = 1400, H = 1200, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -43,6 +45,7 @@
       }
       function adjust(D0) {
         const D = JSON.parse(JSON.stringify(D0)); let cx = 0, cy = 0;
+        const MIN_GAP = MIN_GAP_ALL;   // (a smaller letter keeps all its dots: they sit closer together, a dense letter)
         // organic, even letter: the dots spread over the letter shape like a relaxed honeycomb (centroidal Voronoi):
         // the same distance between neighbours everywhere -> no holes, no clumps, thin strokes covered too.
         // Each place takes over the flight of the nearest original dot.
@@ -56,7 +59,7 @@
         const cand = [];
         if (USE_FONT && GLYPH[D.slug]) { const inside = glyphMask(D.slug, x0, y0, x1, y1); for (let y = y0; y <= y1; y += 4) for (let x = x0; x <= x1; x += 4) if (inside(x, y)) cand.push([x, y]); }
         else for (let y = y0 - IN; y <= y1 + IN; y += 4) for (let x = x0 - IN; x <= x1 + IN; x += 4) if (nearOrig(x, y) < IN && !(TAIL[D.slug] && x > TAIL[D.slug][0][0] + 8 && y > TAIL[D.slug][0][1] - 25)) cand.push([x, y]);   // the tail is placed by hand below
-        const N = Math.min(R0.length, Math.round(cand.length * 16 / (0.866 * MIN_GAP * MIN_GAP)));   // (never more places than original dots: each place takes over one dot's flight)
+        const N = Math.round(cand.length * 16 / (0.866 * MIN_GAP * MIN_GAP));   // as many places as the shape needs (a bold font letter can need more than the original dots)
         let sites = []; const sh = cand.slice().sort(() => Math.random() - 0.5);
         for (const c of sh) { if (sites.length >= N) break; if (sites.every(q => (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 >= (0.85 * MIN_GAP) ** 2)) sites.push(c.slice()); }
         for (const c of sh) { if (sites.length >= N) break; sites.push(c.slice()); }
@@ -84,6 +87,7 @@
         const used = new Set(), keep = [], pos = [];
         for (const g of sites) {
           let best = -1, bd = 1e18; R0.forEach((q, i) => { if (used.has(i)) return; const d = (q[0] - g[0]) ** 2 + (q[1] - g[1]) ** 2; if (d < bd) { bd = d; best = i; } });
+          if (best < 0) R0.forEach((q, i) => { const d = (q[0] - g[0]) ** 2 + (q[1] - g[1]) ** 2; if (d < bd) { bd = d; best = i; } });   // more places than original dots: this place shares the flight of the nearest dot
           if (best < 0) continue; used.add(best); keep.push(best); pos.push(g);
         }
         for (const key of ['R', 'r_ro', 'r_k1', 'r_k2', 'r_th', 'r_size', 'r_dc', 'r_dir', 'r_land', 'r_fly', 'r_src', 'r_c1', 'r_c2', 'r_n', 'r_L', 'r_sA', 'r_sP'])

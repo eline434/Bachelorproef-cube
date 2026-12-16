@@ -366,6 +366,9 @@
           const GF = this.greyFade ?? 1, GF0 = GF;   // game: < 1 = grey lines disappear quicker
           const lin = (s1, n) => { const o = []; for (let k = 0; k < n; k++) o.push(s1 * k / (n - 1)); return o; };
 
+          // coloured lines never pop away when the letter splits apart: the lines of the last frame stay as a 'ghost' and fade out softly
+          const curLines = [], keepLine = (pts, col, alpha, width) => curLines.push([pts, col, alpha, width]);
+          { const ge = t >= 0 ? this.dropE(t) : null; if (ge && this._ghostE !== ge) { this._ghostE = ge; this._ghost = { lines: this._prevLines || [], t0: t }; } }
           // threads of the flying dots
           const tbe = t >= 0 ? this.dropE(t) : null;   // split apart: no trails for the letter dots
           const tf = 1;
@@ -388,18 +391,21 @@
             if (s1 < 0.003 || a < 0.01) continue;
             const pts = lin(s1, 30).map(s => this.path(which, s, i));
             if (fcol) {
-              ctx.save(); ctx.strokeStyle = fcol; ctx.globalAlpha = Math.min(1, a * vv[i] * COLOUR_TRAIL.strength); ctx.lineWidth = COLOUR_TRAIL.width; ctx.beginPath();
+              keepLine(pts, fcol, Math.min(1, a * vv[i] * COLOUR_TRAIL.strength), COLOUR_TRAIL.width);
+              ctx.save(); ctx.strokeStyle = AWT.vivid(fcol); ctx.globalAlpha = Math.min(1, a * vv[i] * COLOUR_TRAIL.strength); ctx.lineWidth = COLOUR_TRAIL.width; ctx.beginPath();
               pts.forEach((q, n) => n ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.restore();
             }
             else line(pts, this.tone[i], a * vv[i] * tf);
           }
           // intro: routes of the letter dots flying in
-          const rb = t >= 0 ? this.dropE(t) : null;   // rebuild after a split apart: same route lines as at the start
-          if (t < 0 || rb || this.landAt) {
+          // rebuild after a split apart: same route lines as at the start. FIX: the event is looked up a little longer (+12 s),
+          // and the intro routes keep fading after the build-up ends, so the coloured routes never vanish all at once
+          const rb = t >= 0 ? this._lastE(t, ['drop'], 12) : null;
+          if (t < 0 || rb || this.landAt || t < 14) {
             for (let i = 0; i < this.NR; i++) {
               const lA = this.landAt && this.landAt[i] != null ? this.landAt[i] : this.r_land[i];
-              if (t >= 0 && !rb && !(this.landAt && t < lA + 10)) continue;
               const st = lA - this.r_fly[i], fo = (this._lrc[i] && this.lc(i)) ? COLOUR_TRAIL.routeFade : (this.greyRouteFade ?? 8 * GF);   // coloured route: fades out right after its dot lands   // grey routes fade out quicker
+              if (t >= 0 && !rb && !(this.landAt && t < lA + 10) && t >= lA + fo + 0.5) continue;
               let ti = t;   // time on the clock of the start animation
               let fl = this.r_fly[i], src = this.r_src[i], ease = launch;
               if (rb) {
@@ -420,10 +426,17 @@
                 const k = this.r_sA[i] * this.r_L[i] * Math.sin(Math.PI * s) * Math.sin(TAU * s + this.r_sP[i]);
                 return [b[0] + this.r_n[i][0] * k, b[1] + this.r_n[i][1] * k];
               });
-              if (rc) { ctx.strokeStyle = rc; ctx.lineWidth = COLOUR_TRAIL.width + 0.8 * ctx.globalAlpha; ctx.beginPath(); pts.forEach((q, n) => n ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.restore(); }
+              if (rc) keepLine(pts, rc, ctx.globalAlpha, COLOUR_TRAIL.width + 0.8 * ctx.globalAlpha);
+              if (rc) { ctx.strokeStyle = AWT.vivid(rc); ctx.lineWidth = COLOUR_TRAIL.width + 0.8 * ctx.globalAlpha; ctx.beginPath(); pts.forEach((q, n) => n ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.restore(); }
               else line(pts, 0.08, a);
             }
           }
+          if (this._ghost) {   // the ghost lines fade out over 1.8 s, staying where they were
+            const gk2 = 1 - smoother((t - this._ghost.t0) / 1.8);
+            if (gk2 <= 0.003 || t < this._ghost.t0) this._ghost = null;
+            else { ctx.save(); ctx.lineCap = 'round'; for (const [pts, col, al, w] of this._ghost.lines) { ctx.strokeStyle = AWT.vivid(col); ctx.globalAlpha = al * gk2; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, n) => n ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); } ctx.restore(); }
+          }
+          this._prevLines = curLines;
           // motion trails
           const hist = [];
           const TN = this.trailN ?? TRAIL_N, TD = this.trailDt ?? TRAIL_DT;   // game: finer trail steps = smooth curves instead of straight pieces
@@ -459,7 +472,7 @@
               const c = this.lc(i); if (!c || !(rv[i] > 0.5) || (tbe && t - tbe.t0 < this._backT(i))) continue;
               if (!gk(i, 2)) continue;   // like the grey trails: only some of the dots draw one
               const sf = sfOf(spd(1, i)) * this.awayK(t, i, TN * TD); if (sf < 0.05) continue;   // only while the dot travels away from the letter (or back)
-              ctx.save(); ctx.strokeStyle = c; ctx.lineCap = 'butt';
+              ctx.save(); ctx.strokeStyle = AWT.vivid(c); ctx.lineCap = 'butt';
               for (let seg = 0; seg < TN - 1; seg++) {
                 const A = hist[seg][1][i], B = hist[seg + 1][1][i], dd = Math.hypot(A[0] - B[0], A[1] - B[1]);
                 if (dd <= 0.3 || (this.maxSeg && dd > this.maxSeg)) continue;
@@ -503,15 +516,26 @@
             for (let i = 0; i < this.NR; i++) if (this.lc(i)) for (const j of this._links[i]) {
               const h = Math.sin(i * 3.17 + j * 5.31) * 43758.5453, r = h - Math.floor(h), nn = 1 + Math.floor(r * 2);
               const ea = Math.min(rl[i], rl[j]) * smoother(((Math.sin(TAU * (nn * t / this.L + r)) + 1) / 2 - 0.2) / 0.6);   // each thread fades in and out slowly and softly, at its own rhythm
-              const fd = 1 - smoother((Math.hypot(RP[i][0] - RP[j][0], RP[i][1] - RP[j][1]) - 1.9 * this.edgeMax) / (1.2 * this.edgeMax));   // fades out when a dot flies away: never a long straight line
+              const fd = 1 - smoother((Math.hypot(RP[i][0] - RP[j][0], RP[i][1] - RP[j][1]) - 2.0 * this.edgeMax) / (2.6 * this.edgeMax));   // fades out softly while a dot flies away (over a longer distance)
               if (ea * fd * cf(i) > 0.005) colEdges.push([i, j, ea * fd * cf(i)]);
             }
+          }
+          {   // coloured lines never pop away: each one fades out over ~1.4 s (and in over ~0.7 s), even when its dots are flung apart in a moment
+            const dtl = this._colT == null ? 0 : Math.max(0, Math.min(0.12, t - this._colT)); this._colT = t;
+            const prev = this._colA || new Map(), next = new Map(), OUT = 1.4, IN = 0.7;
+            for (const e of colEdges) {
+              const key = e[0] * 100000 + e[1], p0 = prev.has(key) ? prev.get(key)[2] : 0;
+              e[2] = e[2] < p0 ? Math.max(e[2], p0 - dtl / OUT) : Math.min(e[2], p0 + dtl / IN); next.set(key, e);
+            }
+            for (const [key, e] of prev) if (!next.has(key)) { const a = e[2] - dtl / OUT; if (a > 0.005) { const f = [e[0], e[1], a]; next.set(key, f); colEdges.push(f); } }
+            this._colA = next;
+            for (let n = colEdges.length - 1; n >= 0; n--) if (colEdges[n][2] <= 0.005) colEdges.splice(n, 1);
           }
           if (colEdges.length) {   // game: a line touching a coloured dot takes its colour (two coloured dots: it blends from one colour to the other)
             ctx.save(); ctx.lineWidth = 4; ctx.lineCap = 'round';
             for (const [i, j, ea] of colEdges) {
               const g = ctx.createLinearGradient(RP[i][0], RP[i][1], RP[j][0], RP[j][1]);
-              g.addColorStop(0, this.lc(i) || this.lc(j)); g.addColorStop(1, this.lc(j) || this.lc(i));
+              const ci = AWT.vivid(this.lc(i) || this.lc(j)), cj = AWT.vivid(this.lc(j) || this.lc(i)); g.addColorStop(0, ci); g.addColorStop(0.5, ci); g.addColorStop(0.5, cj); g.addColorStop(1, cj);   // two clean halves: two colours never mix into a muddy brown
               ctx.strokeStyle = g; ctx.globalAlpha = 0.75 * (this.colourSoft ?? 1) * ea; ctx.lineWidth = 1 + 1.6 * ea; ctx.beginPath();   // gets thinner as it fades
               ctx.moveTo(RP[i][0], RP[i][1]); ctx.lineTo(RP[j][0], RP[j][1]); ctx.stroke();
             }
@@ -555,5 +579,3 @@
 
       window.AWLetter = Letter;
     })();
-
-  
