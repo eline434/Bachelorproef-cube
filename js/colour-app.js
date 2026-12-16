@@ -1,188 +1,190 @@
-    // Small app: choose a colour -> one (random, still black) dot of the letter takes it and keeps it.
-    (function () {
-      const S = 1080, KEYS = ['A', 'at', 'W'], LABEL = { A: 'A', at: '@', W: 'W' }, STORE = 'aw_dot_colours_v1_ae13';
-      const PALETTE = AWT.PALETTE;   // the app colours
-      let t0 = performance.now();
-      // game look: letter slightly bigger (around its own centre), fewer dots, all dots the same size, overlapping only partly. Routes are bent along so the motion keeps its shape.
-      const LETTER_SCALE = 1.1, DOT_R = 13;   // every dot (letter, flying, piles) has the same radius
-      const MIN_GAP_ALL = 31;           // spacing of the dots in the letter (px, original size): higher = fewer dots
-      const INSIDE = { A: 10, at: 10, W: 14 };   // how wide the letter shape is taken around the original dots (W a bit wider: its thin stroke gets fuller)
-      const BLACK_SHARE = 0.7;     // share of the letter dots that is black (the rest are greys); a black dot still never touches more than one other black dot
-      const FLY_BLACK = 0.4;       // share of the dots at the sides (edge dots + flying dots) that is black; at most two black dots together there, never a clump
-      const LINES_OFF = 0.3;       // share of the time a line between two letter dots is switched off (randomly, fading)
-      const FLY_KEEP = 0.4;        // (was 0.55: less crowded)
-      const STAT_KEEP = 0.65;      // share of the edge dots of the letter faces that is kept       // share of the flying dots that is kept
-      const WOBBLE = 1.4;          // how much the letter dots float (1 = like the original animation)
-      const GREY_LINES = 1 / 2;    // share of the not-coloured dots that draw grey lines (routes, trails, mesh) - calmer build-up
-      const GREY_ROUTE_FADE = 5;   // seconds a grey route into the letter takes to fade out after its dot lands
-      const GREY_FADE = 0.4;       // grey lines disappear quicker (1 = like before)
-      const COLOUR_LINES = 1;      // share of the coloured dots that draw their lines in their colour (the others keep grey lines)
-      const COLOUR_THREADS = 0;     // how many longer coloured threads such a dot reaches out with
-      const AUTO_EVERY = 90;        // a moment (explosion, fall away, ...) plays every 1.5 min - which one is chosen in the panel
-      const AUTO_FIRST = 90;        // the first one 1.5 min after the letters are built
-      const EXPLODE = { out: 1.4, hold: 1.2, back: 4.5, dist: 420 };   // seconds out / floating / back, and how far the dots fly (px)
-      const DRIFT = 5;             // every letter dot also circles a little around its place (px), so none ever stands still
-      const TAIL = { A: [[752, 852], [778, 859], [805, 858], [830, 850], [850, 838]] };   // bottom-right tail of the A: comes out of the side of the leg (where it is in the original) and curves up, like the curl of the left leg
-      const SWAP = 0.7;            // share of the letter dots that change places with another dot for a while, then come back
-      const AWAY = 0.22;           // share of the letter dots that sometimes fly back to the corners and return (letter gets a bit unclear)
-      // letter shapes from a font: the dots fill A, @ and W as this font draws them (false = the shape of the original animation)
-      const USE_FONT = true;
-      const font = sz => `700 ${sz}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
-      const GLYPH = { A: 'A', at: '@', W: 'W' };
-      // size of each letter on the cube (1 = full size): the @ is a small one. It keeps all its dots, so it looks denser
-      const LETTER_SIZE = window.AW_LETTER_SIZE = { A: 1, at: 0.75, W: 1 };
-      // draws the character on a hidden canvas and fits it into the box (x0, y0)-(x1, y1); returns inside(x, y)
-      function glyphMask(slug, x0, y0, x1, y1) {
-        const SZ = 800, W = 1400, H = 1200, c = document.createElement('canvas'); c.width = W; c.height = H;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.font = font(SZ); g.textBaseline = 'alphabetic'; g.fillStyle = '#000'; g.fillText(GLYPH[slug], 200, 950);
-        const px = g.getImageData(0, 0, W, H).data, on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && px[(y * W + x) * 4 + 3] > 127;
-        let gx0 = W, gy0 = H, gx1 = 0, gy1 = 0;
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 127) { gx0 = Math.min(gx0, x); gy0 = Math.min(gy0, y); gx1 = Math.max(gx1, x); gy1 = Math.max(gy1, y); }
-        const s = Math.min((x1 - x0) / (gx1 - gx0), (y1 - y0) / (gy1 - gy0));   // keep the font's proportions, centred in the box
-        const ox = (x0 + x1) / 2 - s * (gx0 + gx1) / 2, oy = (y0 + y1) / 2 - s * (gy0 + gy1) / 2;
-        return (x, y) => on(Math.round((x - ox) / s), Math.round((y - oy) / s));
+// Small app: choose a colour -> one (random, still black) dot of the letter takes it and keeps it.
+(function () {
+  const S = 1080, KEYS = ['A', 'at', 'W'], LABEL = { A: 'A', at: '@', W: 'W' }, STORE = 'aw_dot_colours_v1_ae13';
+  const PALETTE = AWT.PALETTE;   // the app colours
+  let t0 = performance.now();
+  // game look: letter slightly bigger (around its own centre), fewer dots, all dots the same size, overlapping only partly. Routes are bent along so the motion keeps its shape.
+  const LETTER_SCALE = 1.1, DOT_R = 13;   // every dot (letter, flying, piles) has the same radius
+  const MIN_GAP = 31;           // spacing of the dots in the letter (px, original size): higher = fewer dots
+  const INSIDE = { A: 10, at: 10, W: 14 };   // how wide the letter shape is taken around the original dots (W a bit wider: its thin stroke gets fuller)
+  const BLACK_SHARE = 0.7;     // share of the letter dots that is black (the rest are greys); a black dot still never touches more than one other black dot
+  const FLY_BLACK = 0.4;       // share of the dots at the sides (edge dots + flying dots) that is black; at most two black dots together there, never a clump
+  const LINES_OFF = 0.3;       // share of the time a line between two letter dots is switched off (randomly, fading)
+  const FLY_KEEP = 0.4;        // (was 0.55: less crowded)
+  const STAT_KEEP = 0.65;      // share of the edge dots of the letter faces that is kept       // share of the flying dots that is kept
+  const WOBBLE = 1.4;          // how much the letter dots float (1 = like the original animation)
+  const GREY_LINES = 1 / 2;    // share of the not-coloured dots that draw grey lines (routes, trails, mesh) - calmer build-up
+  const GREY_ROUTE_FADE = 5;   // seconds a grey route into the letter takes to fade out after its dot lands
+  const GREY_FADE = 0.4;       // grey lines disappear quicker (1 = like before)
+  const COLOUR_LINES = 1;      // share of the coloured dots that draw their lines in their colour (the others keep grey lines)
+  const COLOUR_THREADS = 0;     // how many longer coloured threads such a dot reaches out with
+  const AUTO_EVERY = 90;        // a moment (explosion, fall away, ...) plays every 1.5 min - which one is chosen in the panel
+  const AUTO_FIRST = 90;        // the first one 1.5 min after the letters are built
+  const EXPLODE = { out: 1.4, hold: 1.2, back: 4.5, dist: 420 };   // seconds out / floating / back, and how far the dots fly (px)
+  const DRIFT = 5;             // every letter dot also circles a little around its place (px), so none ever stands still
+  const TAIL = { A: [[752, 852], [778, 859], [805, 858], [830, 850], [850, 838]] };   // bottom-right tail of the A: comes out of the side of the leg (where it is in the original) and curves up, like the curl of the left leg
+  const SWAP = 0.7;            // share of the letter dots that change places with another dot for a while, then come back
+  const AWAY = 0.22;           // share of the letter dots that sometimes fly back to the corners and return (letter gets a bit unclear)
+  // letter style: 'original' (our own letters) or 'helvetica' (Helvetica Bold, like the numbers and the app). Saved in this browser.
+  const HELV_LETTERS = true;   // fixed: Helvetica Bold letters
+  const HELV_GAP = 27;
+  function helveticaShape(slug, x0, y0, x1, y1) {   // pixels (4 px grid) inside the Helvetica Bold glyph, fitted in the box of the original letter
+    const ch = { A: 'A', at: '@', W: 'W' }[slug] || slug, c = document.createElement('canvas'); c.width = c.height = 1080; const x = c.getContext('2d');
+    const font = sz => `700 ${sz}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    x.font = font(500); const m = x.measureText(ch), gw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, gh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const bw = x1 - x0, bh = y1 - y0, sc = 500 * Math.min(bw * 1.05 / gw, bh * 1.02 / gh), sz = Math.round(sc);
+    x.font = font(sz); const m2 = x.measureText(ch), w2 = m2.actualBoundingBoxLeft + m2.actualBoundingBoxRight, h2 = m2.actualBoundingBoxAscent + m2.actualBoundingBoxDescent;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (slug === 'at') {   // a clean, bold geometric @ (the font's own @ is too thin and busy to read in dots)
+      const R = Math.min(bw, bh) / 2 * 1.02, w = R * 0.25, Ro = R - w / 2, ri = R * 0.34, bx = cx - R * 0.07, xs = bx + ri, a0 = 0.12 * Math.PI;
+      x.lineWidth = w; x.strokeStyle = '#fff'; x.lineJoin = 'round';
+      x.lineCap = 'butt'; x.beginPath(); x.arc(bx, cy, ri, 0, Math.PI * 2); x.stroke();
+      x.beginPath(); x.arc(cx, cy, Ro, a0, a0 + 0.24 * Math.PI - 2 * Math.PI, true); x.stroke();
+      x.beginPath(); x.moveTo(xs, cy - ri - w / 2); x.lineTo(xs, cy + ri * 0.35); x.stroke();
+      x.lineCap = 'round'; x.beginPath(); x.moveTo(xs, cy + ri * 0.35); x.bezierCurveTo(xs, cy + ri * 1.05, cx + Ro * 0.9, cy + Ro * 0.62, cx + Ro * Math.cos(a0), cy + Ro * Math.sin(a0)); x.stroke();
+    } else { x.fillStyle = '#fff'; x.textBaseline = 'alphabetic'; x.fillText(ch, cx - w2 / 2 + m2.actualBoundingBoxLeft, cy + h2 / 2 - m2.actualBoundingBoxDescent); }
+    const d = x.getImageData(0, 0, 1080, 1080).data, out = [];
+    for (let yy = 0; yy < 1080; yy += 4) for (let xx = 0; xx < 1080; xx += 4) if (d[(yy * 1080 + xx) * 4 + 3] > 140) out.push([xx, yy]);
+    return out;
+  }
+  function adjust(D0) {
+    const D = JSON.parse(JSON.stringify(D0)); let cx = 0, cy = 0;
+    // organic, even letter: the dots spread over the letter shape like a relaxed honeycomb (centroidal Voronoi):
+    // the same distance between neighbours everywhere -> no holes, no clumps, thin strokes covered too.
+    // Each place takes over the flight of the nearest original dot.
+    const R0 = D.R, IN = INSIDE[D.slug] ?? 10, cell = 16, buck = new Map();
+    for (const q of R0) { const k = Math.floor(q[0] / cell) + ',' + Math.floor(q[1] / cell); if (!buck.has(k)) buck.set(k, []); buck.get(k).push(q); }
+    const nearOrig = (x, y) => {
+      let bd = 1e9; const cx0 = Math.floor(x / cell), cy0 = Math.floor(y / cell);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of buck.get((cx0 + i) + ',' + (cy0 + j)) || []) bd = Math.min(bd, (q[0] - x) ** 2 + (q[1] - y) ** 2); return Math.sqrt(bd);
+    };
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of R0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    let cand = []; for (let y = y0 - IN; y <= y1 + IN; y += 4) for (let x = x0 - IN; x <= x1 + IN; x += 4) if (nearOrig(x, y) < IN && !(!HELV_LETTERS && TAIL[D.slug] && x > TAIL[D.slug][0][0] + 8 && y > TAIL[D.slug][0][1] - 25)) cand.push([x, y]);   // the tail is placed by hand below
+    if (HELV_LETTERS) cand = helveticaShape(D.slug, x0, y0, x1, y1);   // letter style 'Helvetica': the dots fill the Helvetica Bold letter instead (same place and size)
+    const GAP = HELV_LETTERS ? (D.slug === 'W' ? HELV_GAP * 0.93 : HELV_GAP) : MIN_GAP;   // Helvetica: dots a bit closer, so the clean shape reads crisply (the W is shown bigger on the cube, so it gets more dots: the same spacing as the A)
+    const N = Math.round(cand.length * 16 / (0.866 * GAP * GAP));
+    let sites = []; const sh = cand.slice().sort(() => Math.random() - 0.5);
+    for (const c of sh) { if (sites.length >= N) break; if (sites.every(q => (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 >= (0.85 * GAP) ** 2)) sites.push(c.slice()); }
+    for (const c of sh) { if (sites.length >= N) break; sites.push(c.slice()); }
+    for (let it = 0; it < 24; it++) {                       // relax: every dot moves to the middle of its own area
+      const sb = new Map(), sc = MIN_GAP;
+      sites.forEach((q, i) => { const k = Math.floor(q[0] / sc) + ',' + Math.floor(q[1] / sc); if (!sb.has(k)) sb.set(k, []); sb.get(k).push(i); });
+      const sx = new Float64Array(sites.length), sy = new Float64Array(sites.length), sn = new Float64Array(sites.length);
+      for (const c of cand) {
+        let best = -1, bd = 1e18; const cx0 = Math.floor(c[0] / sc), cy0 = Math.floor(c[1] / sc);
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const s of sb.get((cx0 + i) + ',' + (cy0 + j)) || []) { const d = (sites[s][0] - c[0]) ** 2 + (sites[s][1] - c[1]) ** 2; if (d < bd) { bd = d; best = s; } }
+        if (best >= 0) { sx[best] += c[0]; sy[best] += c[1]; sn[best]++; }
       }
-      function adjust(D0) {
-        const D = JSON.parse(JSON.stringify(D0)); let cx = 0, cy = 0;
-        const MIN_GAP = MIN_GAP_ALL;   // (a smaller letter keeps all its dots: they sit closer together, a dense letter)
-        // organic, even letter: the dots spread over the letter shape like a relaxed honeycomb (centroidal Voronoi):
-        // the same distance between neighbours everywhere -> no holes, no clumps, thin strokes covered too.
-        // Each place takes over the flight of the nearest original dot.
-        const R0 = D.R, IN = INSIDE[D.slug] ?? 10, cell = 16, buck = new Map();
-        for (const q of R0) { const k = Math.floor(q[0] / cell) + ',' + Math.floor(q[1] / cell); if (!buck.has(k)) buck.set(k, []); buck.get(k).push(q); }
-        const nearOrig = (x, y) => {
-          let bd = 1e9; const cx0 = Math.floor(x / cell), cy0 = Math.floor(y / cell);
-          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of buck.get((cx0 + i) + ',' + (cy0 + j)) || []) bd = Math.min(bd, (q[0] - x) ** 2 + (q[1] - y) ** 2); return Math.sqrt(bd);
-        };
-        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of R0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-        const cand = [];
-        if (USE_FONT && GLYPH[D.slug]) { const inside = glyphMask(D.slug, x0, y0, x1, y1); for (let y = y0; y <= y1; y += 4) for (let x = x0; x <= x1; x += 4) if (inside(x, y)) cand.push([x, y]); }
-        else for (let y = y0 - IN; y <= y1 + IN; y += 4) for (let x = x0 - IN; x <= x1 + IN; x += 4) if (nearOrig(x, y) < IN && !(TAIL[D.slug] && x > TAIL[D.slug][0][0] + 8 && y > TAIL[D.slug][0][1] - 25)) cand.push([x, y]);   // the tail is placed by hand below
-        const N = Math.round(cand.length * 16 / (0.866 * MIN_GAP * MIN_GAP));   // as many places as the shape needs (a bold font letter can need more than the original dots)
-        let sites = []; const sh = cand.slice().sort(() => Math.random() - 0.5);
-        for (const c of sh) { if (sites.length >= N) break; if (sites.every(q => (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 >= (0.85 * MIN_GAP) ** 2)) sites.push(c.slice()); }
-        for (const c of sh) { if (sites.length >= N) break; sites.push(c.slice()); }
-        for (let it = 0; it < 24; it++) {                       // relax: every dot moves to the middle of its own area
-          const sb = new Map(), sc = MIN_GAP;
-          sites.forEach((q, i) => { const k = Math.floor(q[0] / sc) + ',' + Math.floor(q[1] / sc); if (!sb.has(k)) sb.set(k, []); sb.get(k).push(i); });
-          const sx = new Float64Array(sites.length), sy = new Float64Array(sites.length), sn = new Float64Array(sites.length);
-          for (const c of cand) {
-            let best = -1, bd = 1e18; const cx0 = Math.floor(c[0] / sc), cy0 = Math.floor(c[1] / sc);
-            for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const s of sb.get((cx0 + i) + ',' + (cy0 + j)) || []) { const d = (sites[s][0] - c[0]) ** 2 + (sites[s][1] - c[1]) ** 2; if (d < bd) { bd = d; best = s; } }
-            if (best >= 0) { sx[best] += c[0]; sy[best] += c[1]; sn[best]++; }
-          }
-          sites = sites.map((q, i) => sn[i] ? [sx[i] / sn[i], sy[i] / sn[i]] : q);
+      sites = sites.map((q, i) => sn[i] ? [sx[i] / sn[i], sy[i] / sn[i]] : q);
+    }
+    if (TAIL[D.slug] && !HELV_LETTERS) {                                     // the tail: dots evenly along a soft curve, so it reads as one clean stroke
+      const T = TAIL[D.slug], step = 0.95 * MIN_GAP; let carry = 0;
+      for (let k = 0; k + 1 < T.length; k++) {
+        const a = T[k], b = T[k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let u = carry; u <= len; u += step) {
+          const q = [a[0] + (b[0] - a[0]) * u / len, a[1] + (b[1] - a[1]) * u / len];
+          if (sites.every(g => Math.hypot(g[0] - q[0], g[1] - q[1]) > 0.8 * MIN_GAP)) sites.push(q); carry = u + step - len;
         }
-        if (TAIL[D.slug] && !USE_FONT) {                                  // the tail: dots evenly along a soft curve, so it reads as one clean stroke
-          const T = TAIL[D.slug], step = 0.95 * MIN_GAP; let carry = 0;
-          for (let k = 0; k + 1 < T.length; k++) {
-            const a = T[k], b = T[k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            for (let u = carry; u <= len; u += step) {
-              const q = [a[0] + (b[0] - a[0]) * u / len, a[1] + (b[1] - a[1]) * u / len];
-              if (sites.every(g => Math.hypot(g[0] - q[0], g[1] - q[1]) > 0.8 * MIN_GAP)) sites.push(q); carry = u + step - len;
-            }
-          }
-        }
-        const used = new Set(), keep = [], pos = [];
-        for (const g of sites) {
-          let best = -1, bd = 1e18; R0.forEach((q, i) => { if (used.has(i)) return; const d = (q[0] - g[0]) ** 2 + (q[1] - g[1]) ** 2; if (d < bd) { bd = d; best = i; } });
-          if (best < 0) R0.forEach((q, i) => { const d = (q[0] - g[0]) ** 2 + (q[1] - g[1]) ** 2; if (d < bd) { bd = d; best = i; } });   // more places than original dots: this place shares the flight of the nearest dot
-          if (best < 0) continue; used.add(best); keep.push(best); pos.push(g);
-        }
-        for (const key of ['R', 'r_ro', 'r_k1', 'r_k2', 'r_th', 'r_size', 'r_dc', 'r_dir', 'r_land', 'r_fly', 'r_src', 'r_c1', 'r_c2', 'r_n', 'r_L', 'r_sA', 'r_sP'])
-          D[key] = keep.map(i => D[key][i]);
-        D.R.forEach((p, k) => {
-          const d = [pos[k][0] - p[0], pos[k][1] - p[1]];          // move to its place, bend its flight along
-          D.r_c1[k] = [D.r_c1[k][0] + d[0] * 0.28, D.r_c1[k][1] + d[1] * 0.28]; D.r_c2[k] = [D.r_c2[k][0] + d[0] * 0.7, D.r_c2[k][1] + d[1] * 0.7]; D.R[k] = pos[k];
-        });
-        const seen = new Set(), R = D.R;          // reconnect the mesh: each dot to its 3 nearest neighbours
-        for (let i = 0; i < R.length; i++) {
-          const near = R.map((q, j) => [Math.hypot(q[0] - R[i][0], q[1] - R[i][1]), j]).filter(([d, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, 3);
-          for (const [d, j] of near) if (d < 2.2 * MIN_GAP) seen.add(Math.min(i, j) + ',' + Math.max(i, j));
-        }
-        D.edges = [...seen].map(k => k.split(',').map(Number));
-        D.NR = R.length;
-        // fewer flying dots (every dot keeps its own route and timing)
-        const fk = []; for (let i = 0; i < D.N; i++) if (((i * 0.6180339887) % 1) < FLY_KEEP) fk.push(i);
-        for (const key of ['Hm', 'T', 'phi', 'ARR', 'DEP', 'REST', 'A0', 'ac1', 'ac2', 'an', 'aL', 'dc1', 'dc2', 'dn', 'dL', 'sA', 'sM', 'sP', 'ro', 'k1', 'k2', 'th', 'size', 'tone', 'v_app'])
-          D[key] = fk.map(i => D[key][i]);
-        D.N = fk.length;
-        // fewer dots along the edges of the letter faces (less crowded)
-        const sk = []; for (let i = 0; i < D.stat.length; i++) if (((i * 0.7548776662) % 1) < STAT_KEEP) sk.push(i);
-        D.stat = sk.map(i => D.stat[i]); D.s_app = sk.map(i => D.s_app[i]);
-        for (const [x, y] of D.R) { cx += x; cy += y; } cx /= D.R.length; cy /= D.R.length;
-        const sc = p => [cx + (p[0] - cx) * LETTER_SCALE, cy + (p[1] - cy) * LETTER_SCALE];
-        const shift = (c, d, w) => [c[0] + d[0] * w, c[1] + d[1] * w];
-        D.R.forEach((p, i) => {
-          const q = sc(p), d = [q[0] - p[0], q[1] - p[1]];
-          D.r_c1[i] = shift(D.r_c1[i], d, 0.28); D.r_c2[i] = shift(D.r_c2[i], d, 0.7); D.R[i] = q;
-        });
-        D.T.forEach((p, i) => {
-          const q = sc(p), d = [q[0] - p[0], q[1] - p[1]];
-          D.ac1[i] = shift(D.ac1[i], d, 0.28); D.ac2[i] = shift(D.ac2[i], d, 0.7);      // pile -> letter
-          D.dc1[i] = shift(D.dc1[i], d, 0.72); D.dc2[i] = shift(D.dc2[i], d, 0.3);      // letter -> pile
-          D.T[i] = q;
-        });
-        // same size everywhere, calmer wobble so neighbours hardly touch
-        D.r_size = D.r_size.map(() => DOT_R); D.size = D.size.map(() => DOT_R); D.pileR = DOT_R;
-        D.r_ro = D.r_ro.map(r => r * WOBBLE); D.r_amp = 3.0 * WOBBLE;      // letter dots keep moving gently
-        D.drift = D.R.map(() => [DRIFT * (0.75 + Math.random() * 0.5), 1 / (3 + Math.random() * 2), Math.random() * 6.283, Math.random() < 0.5 ? -1 : 1]);   // [radius, turns per second, start, direction]
-        // flying dots come to rest half over a letter dot: they overlap it, but never cover it completely
-        const load = new Array(D.R.length).fill(0);   // each letter dot gets about the same number of resting flying dots (no clumps)
-        D.tIdx = []; D.T = D.T.map((p, i) => {
-          let best = 0, bd = 1e9; D.R.forEach((q, j) => { const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + load[j] * 9000; if (d < bd) { bd = d; best = j; } }); load[best]++; D.tIdx[i] = best;
-          return D.R[best].slice();
-        });   // a resting flying dot sits exactly behind a letter dot: nothing piles on top
-        D.ro = D.ro.map(() => 0); D.lettersOnTop = true;
-        // tones: the letter is a mix of black and greys, and a black dot never gets more than one black neighbour (no black blobs)
-        const GREYS = ['#555558', '#7d7d80', '#a6a6a9'], blackOf = [];
-        D.R.forEach((p, i) => {
-          const nb = blackOf.filter((b, j) => b && Math.hypot(D.R[j][0] - p[0], D.R[j][1] - p[1]) < 1.3 * MIN_GAP).length;
-          blackOf.push(nb < 2 && Math.random() < Math.min(1, BLACK_SHARE / 0.75));   // a bit higher chance, because some are blocked
-        });
-        D.rTone = blackOf.map(b => b ? null : GREYS[Math.floor(Math.random() * GREYS.length)]).map(c => c || 'rgb(20.4,20.4,22.95)');
-        // dots at the sides (the edge dots and the flying dots waiting there): black and greys mixed, and a black dot there
-        // has at most one other black dot next to it (no black rows or clumps along the sides)
-        const side = [...D.stat.map((p, i) => ['s', i, p]), ...D.Hm.map((p, i) => ['f', i, p])].sort(() => Math.random() - 0.5), sideBlack = [];
-        const GV = [0.35, 0.55, 0.72], gi = () => Math.floor(Math.random() * 3);
-        D.statTone = D.stat.map(() => null);
-        for (const [kind, i, p] of side) {
-          const near = sideBlack.filter(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3.1 * DOT_R);   // black dots close by
-          const black = near.length < 2 && near.every(q => q.n < 1) && Math.random() < Math.min(1, FLY_BLACK / 0.6);   // at most a pair, never a clump
-          if (black) { near.forEach(q => q.n++); const q = p.slice(); q.n = near.length; sideBlack.push(q); }
-          if (kind === 's') D.statTone[i] = black ? 'rgb(20.4,20.4,22.95)' : GREYS[gi()];
-          else D.tone[i] = black ? 0.08 : GV[gi()];
-        }
-        // 70 % of the letter dots change places: in pairs, each dot glides to its partner's place (a few dots away),
-        // stays there a while and glides back - every 40 s at its own moment, so the letter keeps changing but stays full
-        const free = D.R.map((p, i) => i).filter(() => Math.random() < SWAP).sort(() => Math.random() - 0.5), taken = new Set();
-        D.swap = D.R.map(() => 0);
-        for (const i of free) {
-          if (taken.has(i)) continue;
-          const cand = free.filter(j => j !== i && !taken.has(j)).map(j => [Math.hypot(D.R[j][0] - D.R[i][0], D.R[j][1] - D.R[i][1]), j]).filter(([d]) => d > 1.8 * MIN_GAP && d < 5.5 * MIN_GAP);
-          if (!cand.length) continue;
-          const j = cand[Math.floor(Math.random() * cand.length)][1]; taken.add(i); taken.add(j);
-          const f1 = Math.random(), dur = 2.5 + Math.random() * 2, stay = 6 + Math.random() * 10, bend = 0.15 + Math.random() * 0.2;
-          D.swap[i] = [j, f1, dur, stay, bend]; D.swap[j] = [i, f1, dur, stay, -bend];
-        }
-        // some letter dots go back to the corners for a few seconds (each one at its own moment of the 40 s loop), then return
-        const corners = D.Hm.filter(([x, y]) => (x < 260 || x > 820) && (y < 260 || y > 820));
-        D.excursion = D.R.map((p, i) => Math.random() < AWAY ? [Math.random(), 5 + Math.random() * 5, ...(corners[Math.floor(Math.random() * corners.length)] || [40, 40]), (0.15 + Math.random() * 0.3) * (Math.random() < 0.5 ? -1 : 1)] : 0);
-        D.edgeMax = 1.9 * MIN_GAP * LETTER_SCALE; D.linesOff = LINES_OFF; D.greyKeep = GREY_LINES; D.greyFade = GREY_FADE; D.greyRouteFade = GREY_ROUTE_FADE; D.explodeCfg = EXPLODE; D.events = [];
-        D.colourLines = COLOUR_LINES; D.colourThreads = COLOUR_THREADS;   // share of the coloured dots whose lines and trails get their colour (thick, well visible)
-        D.trailN = 36; D.trailDt = 0.0225; D.maxSeg = 45;   // smooth trails, and never a long straight piece
-        // build-up: the edge dots appear one by one (spread over 30 s) instead of many at once, and fade in softly
-        const order = D.s_app.map((v, i) => i).sort(() => Math.random() - 0.5);
-        order.forEach((i, k) => { D.s_app[i] = -D.L + 0.5 + k * (30 / order.length); }); D.sFade = 1.2;
-        // flying dots fade in at a random moment while they wait at the edge, not all together with their group
-        D.v_app = D.v_app.map((v, i) => {
-          const tl = (((D.A0[i] - D.phi[i]) % 1) + 1) % 1 * D.L - D.L;
-          return Math.max(-D.L + 0.3, Math.min(tl - 1.0, tl - 4 * (0.3 + 0.7 * ((i * 0.754877666) % 1))));
-        }); D.vFade = 1.0;
-        return D;
       }
-      window.AW_ADJUST = adjust;   // the totem preview reuses the same letters
+    }
+    const used = new Set(), keep = [], pos = [];
+    for (const g of sites) {
+      let best = -1, bd = 1e18; R0.forEach((q, i) => { if (used.has(i)) return; const d = (q[0] - g[0]) ** 2 + (q[1] - g[1]) ** 2; if (d < bd) { bd = d; best = i; } });
+      if (best < 0) continue; used.add(best); keep.push(best); pos.push(g);
+    }
+    for (const key of ['R', 'r_ro', 'r_k1', 'r_k2', 'r_th', 'r_size', 'r_dc', 'r_dir', 'r_land', 'r_fly', 'r_src', 'r_c1', 'r_c2', 'r_n', 'r_L', 'r_sA', 'r_sP'])
+      D[key] = keep.map(i => D[key][i]);
+    D.R.forEach((p, k) => {
+      const d = [pos[k][0] - p[0], pos[k][1] - p[1]];          // move to its place, bend its flight along
+      D.r_c1[k] = [D.r_c1[k][0] + d[0] * 0.28, D.r_c1[k][1] + d[1] * 0.28]; D.r_c2[k] = [D.r_c2[k][0] + d[0] * 0.7, D.r_c2[k][1] + d[1] * 0.7]; D.R[k] = pos[k];
+    });
+    const seen = new Set(), R = D.R;          // reconnect the mesh: each dot to its 3 nearest neighbours
+    for (let i = 0; i < R.length; i++) {
+      const near = R.map((q, j) => [Math.hypot(q[0] - R[i][0], q[1] - R[i][1]), j]).filter(([d, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, 3);
+      for (const [d, j] of near) if (d < 2.2 * MIN_GAP) seen.add(Math.min(i, j) + ',' + Math.max(i, j));
+    }
+    D.edges = [...seen].map(k => k.split(',').map(Number));
+    D.NR = R.length;
+    // fewer flying dots (every dot keeps its own route and timing)
+    const fk = []; for (let i = 0; i < D.N; i++) if (((i * 0.6180339887) % 1) < FLY_KEEP) fk.push(i);
+    for (const key of ['Hm', 'T', 'phi', 'ARR', 'DEP', 'REST', 'A0', 'ac1', 'ac2', 'an', 'aL', 'dc1', 'dc2', 'dn', 'dL', 'sA', 'sM', 'sP', 'ro', 'k1', 'k2', 'th', 'size', 'tone', 'v_app'])
+      D[key] = fk.map(i => D[key][i]);
+    D.N = fk.length;
+    // fewer dots along the edges of the letter faces (less crowded)
+    const sk = []; for (let i = 0; i < D.stat.length; i++) if (((i * 0.7548776662) % 1) < STAT_KEEP) sk.push(i);
+    D.stat = sk.map(i => D.stat[i]); D.s_app = sk.map(i => D.s_app[i]);
+    for (const [x, y] of D.R) { cx += x; cy += y; } cx /= D.R.length; cy /= D.R.length;
+    const sc = p => [cx + (p[0] - cx) * LETTER_SCALE, cy + (p[1] - cy) * LETTER_SCALE];
+    const shift = (c, d, w) => [c[0] + d[0] * w, c[1] + d[1] * w];
+    D.R.forEach((p, i) => {
+      const q = sc(p), d = [q[0] - p[0], q[1] - p[1]];
+      D.r_c1[i] = shift(D.r_c1[i], d, 0.28); D.r_c2[i] = shift(D.r_c2[i], d, 0.7); D.R[i] = q;
+    });
+    D.T.forEach((p, i) => {
+      const q = sc(p), d = [q[0] - p[0], q[1] - p[1]];
+      D.ac1[i] = shift(D.ac1[i], d, 0.28); D.ac2[i] = shift(D.ac2[i], d, 0.7);      // pile -> letter
+      D.dc1[i] = shift(D.dc1[i], d, 0.72); D.dc2[i] = shift(D.dc2[i], d, 0.3);      // letter -> pile
+      D.T[i] = q;
+    });
+    // same size everywhere, calmer wobble so neighbours hardly touch
+    D.r_size = D.r_size.map(() => DOT_R); D.size = D.size.map(() => DOT_R); D.pileR = DOT_R;
+    D.r_ro = D.r_ro.map(r => r * WOBBLE); D.r_amp = 3.0 * WOBBLE;      // letter dots keep moving gently
+    D.drift = D.R.map(() => [DRIFT * (0.75 + Math.random() * 0.5), 1 / (3 + Math.random() * 2), Math.random() * 6.283, Math.random() < 0.5 ? -1 : 1]);   // [radius, turns per second, start, direction]
+    // flying dots come to rest half over a letter dot: they overlap it, but never cover it completely
+    const load = new Array(D.R.length).fill(0);   // each letter dot gets about the same number of resting flying dots (no clumps)
+    D.tIdx = []; D.T = D.T.map((p, i) => {
+      let best = 0, bd = 1e9; D.R.forEach((q, j) => { const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + load[j] * 9000; if (d < bd) { bd = d; best = j; } }); load[best]++; D.tIdx[i] = best;
+      return D.R[best].slice();
+    });   // a resting flying dot sits exactly behind a letter dot: nothing piles on top
+    D.ro = D.ro.map(() => 0); D.lettersOnTop = true;
+    // tones: the letter is a mix of black and greys, and a black dot never gets more than one black neighbour (no black blobs)
+    const GREYS = ['#555558', '#7d7d80', '#a6a6a9'], blackOf = [];
+    D.R.forEach((p, i) => {
+      const nb = blackOf.filter((b, j) => b && Math.hypot(D.R[j][0] - p[0], D.R[j][1] - p[1]) < 1.3 * MIN_GAP).length;
+      blackOf.push(nb < 2 && Math.random() < Math.min(1, BLACK_SHARE / 0.75));   // a bit higher chance, because some are blocked
+    });
+    D.rTone = blackOf.map(b => b ? null : GREYS[Math.floor(Math.random() * GREYS.length)]).map(c => c || 'rgb(20.4,20.4,22.95)');
+    // dots at the sides (the edge dots and the flying dots waiting there): black and greys mixed, and a black dot there
+    // has at most one other black dot next to it (no black rows or clumps along the sides)
+    const side = [...D.stat.map((p, i) => ['s', i, p]), ...D.Hm.map((p, i) => ['f', i, p])].sort(() => Math.random() - 0.5), sideBlack = [];
+    const GV = [0.35, 0.55, 0.72], gi = () => Math.floor(Math.random() * 3);
+    D.statTone = D.stat.map(() => null);
+    for (const [kind, i, p] of side) {
+      const near = sideBlack.filter(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3.1 * DOT_R);   // black dots close by
+      const black = near.length < 2 && near.every(q => q.n < 1) && Math.random() < Math.min(1, FLY_BLACK / 0.6);   // at most a pair, never a clump
+      if (black) { near.forEach(q => q.n++); const q = p.slice(); q.n = near.length; sideBlack.push(q); }
+      if (kind === 's') D.statTone[i] = black ? 'rgb(20.4,20.4,22.95)' : GREYS[gi()];
+      else D.tone[i] = black ? 0.08 : GV[gi()];
+    }
+    // 70 % of the letter dots change places: in pairs, each dot glides to its partner's place (a few dots away),
+    // stays there a while and glides back - every 40 s at its own moment, so the letter keeps changing but stays full
+    const free = D.R.map((p, i) => i).filter(() => Math.random() < SWAP).sort(() => Math.random() - 0.5), taken = new Set();
+    D.swap = D.R.map(() => 0);
+    for (const i of free) {
+      if (taken.has(i)) continue;
+      const cand = free.filter(j => j !== i && !taken.has(j)).map(j => [Math.hypot(D.R[j][0] - D.R[i][0], D.R[j][1] - D.R[i][1]), j]).filter(([d]) => d > 1.8 * MIN_GAP && d < 5.5 * MIN_GAP);
+      if (!cand.length) continue;
+      const j = cand[Math.floor(Math.random() * cand.length)][1]; taken.add(i); taken.add(j);
+      const f1 = Math.random(), dur = 2.5 + Math.random() * 2, stay = 6 + Math.random() * 10, bend = 0.15 + Math.random() * 0.2;
+      D.swap[i] = [j, f1, dur, stay, bend]; D.swap[j] = [i, f1, dur, stay, -bend];
+    }
+    // some letter dots go back to the corners for a few seconds (each one at its own moment of the 40 s loop), then return
+    const corners = D.Hm.filter(([x, y]) => (x < 260 || x > 820) && (y < 260 || y > 820));
+    D.excursion = D.R.map((p, i) => Math.random() < AWAY ? [Math.random(), 5 + Math.random() * 5, ...(corners[Math.floor(Math.random() * corners.length)] || [40, 40]), (0.15 + Math.random() * 0.3) * (Math.random() < 0.5 ? -1 : 1)] : 0);
+    D.helv = HELV_LETTERS; D.edgeMax = 1.9 * MIN_GAP * LETTER_SCALE; D.linesOff = LINES_OFF; D.greyKeep = GREY_LINES; D.greyFade = GREY_FADE; D.greyRouteFade = GREY_ROUTE_FADE; D.explodeCfg = EXPLODE; D.events = [];
+    D.colourLines = COLOUR_LINES; D.colourThreads = COLOUR_THREADS;   // share of the coloured dots whose lines and trails get their colour (thick, well visible)
+    D.trailN = 36; D.trailDt = 0.0225; D.maxSeg = 45;   // smooth trails, and never a long straight piece
+    // build-up: the edge dots appear one by one (spread over 30 s) instead of many at once, and fade in softly
+    const order = D.s_app.map((v, i) => i).sort(() => Math.random() - 0.5);
+    order.forEach((i, k) => { D.s_app[i] = -D.L + 0.5 + k * (30 / order.length); }); D.sFade = 1.2;
+    // flying dots fade in at a random moment while they wait at the edge, not all together with their group
+    D.v_app = D.v_app.map((v, i) => {
+      const tl = (((D.A0[i] - D.phi[i]) % 1) + 1) % 1 * D.L - D.L;
+      return Math.max(-D.L + 0.3, Math.min(tl - 1.0, tl - 4 * (0.3 + 0.7 * ((i * 0.754877666) % 1))));
+    }); D.vFade = 1.0;
+    return D;
+  }
+  window.AW_ADJUST = adjust;   // the totem preview reuses the same letters
 
       // ---- database: the Supabase table 'dot_counts' (columns: id, color, hex, category, count) ----
       // Every POLL seconds the counts are read. When the count of a colour goes up, that many dots on the cube take that colour;

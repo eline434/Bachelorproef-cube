@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A@W diamond cube</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+<style>
+  /* Real Helvetica for the percentages: first the Helvetica installed on this computer (every Mac has it),
+     otherwise a Helvetica Bold file you put in the folder 'fonts' (see fonts/README.txt). */
+  @font-face { font-family: 'AW Helvetica'; font-weight: 700;
+    src: local('Helvetica Neue Bold'), local('HelveticaNeue-Bold'), local('Helvetica Bold'), local('Helvetica-Bold'),
+         url('fonts/HelveticaNeue-Bold.otf') format('opentype'), url('fonts/HelveticaNeue-Bold.ttf') format('truetype'),
+         url('fonts/Helvetica-Bold.otf') format('opentype'), url('fonts/Helvetica-Bold.ttf') format('truetype'); }
+</style>
+</head>
+
+<body>
+  <div class="app">
+    <div class="stage" id="stage"></div>
+    <aside>
+      <div>
+        <h2>Visitors</h2>
+        <div class="big" id="vcount">0</div>
+        <div class="hint" id="db" style="margin-top:6px">Connecting to the database…</div>
+      </div>
+      <div>
+        <h2>Dots</h2>
+        <div class="stat" id="stat"></div>
+      </div>
+      <div class="row"><button id="restart">Start the morning again</button></div>
+    </aside>
+  </div>
+  <script src="js/supabase.local.js"></script>
+  <script src="js/data/A.js"></script>
+  <script src="js/data/at.js"></script>
+  <script src="js/data/W.js"></script>
+  <script src="js/look.js"></script>
+  <script src="js/letter-animation.js"></script>
+  <script src="js/colour-app.js"></script>
+
+  <script src="js/diamond-letters.js"></script>
+
+  <script src="js/totem.js"></script>
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/diamond-cube.js"></script>
+</body>
+
+</html>
